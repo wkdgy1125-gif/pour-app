@@ -2,417 +2,129 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>콘크리트 타설물량 집계</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>타설물량</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#fbfaf7">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="타설집계">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
-:root{
-  --bg:#f3f2ee; --panel:#fbfaf7; --line:#d9d6cd; --line2:#e8e5dd; --ink:#1f2328; --ink2:#5b6068; --ink3:#8a8f96;
-  --accent:#c2410c; --accent-soft:#fdeee6; --ok:#2f6f4f; --warn:#b45309; --sel:#1d4ed8;
-  --mono:'IBM Plex Mono',ui-monospace,monospace; --sans:'IBM Plex Sans KR',system-ui,sans-serif;
-}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans)}
-button,input,select{font:inherit;color:inherit}
-header{height:48px;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-header h1{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em;white-space:nowrap}
-header h1 span{color:var(--accent)}
-nav.tabs{display:flex;gap:2px;height:100%}
-nav.tabs button{border:0;background:none;padding:0 14px;height:100%;cursor:pointer;color:var(--ink2);border-bottom:2px solid transparent;font-weight:500}
-nav.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
-header .sp{flex:1}
-.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
-.btn:hover{border-color:var(--ink3)}
-.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
-.btn.acc{background:var(--accent);color:#fff;border-color:var(--accent)}
-.btn.sm{padding:2px 7px;font-size:12px}
-.btn.danger{color:#b91c1c}
-.view{display:none;height:calc(100% - 48px)}
-.view.on{display:flex}
-aside{width:250px;flex:none;border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px}
-aside.right{border-right:0;border-left:1px solid var(--line);width:290px}
-h3{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin:16px 0 6px}
-h3:first-child{margin-top:0}
-.sheet{padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;gap:6px;align-items:center}
-.sheet:hover{background:var(--line2)}
-.sheet.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
-.sheet .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sheet .sc{font:11px var(--mono);color:var(--ink3)}
-.drop{display:block;border:1.5px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--ink2);cursor:pointer;background:#fff}
-.drop:hover,.drop.over{border-color:var(--accent);color:var(--accent)}
-.note{font-size:12px;color:var(--ink2)}
-.muted{color:var(--ink3)}
-table.mini{width:100%;border-collapse:collapse}
-table.mini td,table.mini th{padding:2px 3px;text-align:left}
-table.mini input{width:100%;border:1px solid var(--line2);border-radius:4px;padding:2px 4px;background:#fff}
-.stage{flex:1;position:relative;overflow:hidden;background:#e7e5df}
-.toolbar{position:absolute;top:10px;left:10px;display:flex;gap:4px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px;z-index:3;box-shadow:0 1px 3px rgba(0,0,0,.06)}
-.toolbar button{border:0;background:none;padding:5px 9px;border-radius:5px;cursor:pointer;color:var(--ink2)}
-.toolbar button:hover{background:var(--line2)}
-.toolbar button.on{background:var(--ink);color:#fff}
-.toolbar .sep{width:1px;background:var(--line);margin:2px 2px}
-.hint{position:absolute;bottom:10px;left:10px;right:10px;z-index:3;display:flex;justify-content:space-between;pointer-events:none}
-.hint span:empty{display:none}
-.hint span{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;color:var(--ink2)}
-canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--ink2);z-index:2}
-.field{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
-.field label{font-size:12px;color:var(--ink2)}
-.field input,.field select{border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:#fff;width:100%}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
-.card.selc{border-color:var(--sel)}
-.shp{display:flex;gap:6px;align-items:center;padding:5px 6px;border-radius:5px;cursor:pointer;font-size:12px}
-.shp:hover{background:var(--line2)}
-.shp.on{background:#e3eaff}
-.shp .sw{width:10px;height:10px;border-radius:2px;flex:none}
-.shp .t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.shp .v{font-family:var(--mono);color:var(--ink2)}
-.warn{color:var(--warn)}
-.page{flex:1;overflow:auto;padding:20px 24px}
-.page h2{font-size:18px;margin:0 0 4px;letter-spacing:-.01em}
-table.grid{border-collapse:collapse;background:#fff;width:100%}
-table.grid th,table.grid td{border:1px solid var(--line);padding:5px 8px;text-align:left;white-space:nowrap}
-table.grid th{background:#f0eee8;font-weight:600;font-size:12px;position:sticky;top:0}
-table.grid td.n{text-align:right;font-family:var(--mono)}
-table.grid input,table.grid select{border:0;background:transparent;width:100%;padding:2px 0;outline:none}
-table.grid input:focus{background:#fffbe6}
-table.grid tr.sub td{background:#faf6ee;font-weight:600}
-table.grid tr.sub2 td{background:#fcfaf5}
-table.grid tr.tot td{background:var(--ink);color:#fff;font-weight:700}
-.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
-.filters{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 16px}
-.fbox{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:140px;max-height:170px;overflow:auto}
-.fbox b{display:block;font-size:12px;margin-bottom:4px}
-.fbox label{display:flex;gap:6px;align-items:center;font-size:12px;padding:1px 0}
-.chip{display:inline-block;font:11px var(--mono);padding:1px 6px;border-radius:10px;background:var(--line2);color:var(--ink2)}
-.kpis{display:flex;gap:10px;margin:8px 0 14px;flex-wrap:wrap}
-.kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:150px}
-.kpi .l{font-size:12px;color:var(--ink2)}
-.kpi .v{font:600 20px var(--mono);letter-spacing:-.02em}
-.modal{position:fixed;inset:0;background:rgba(20,20,20,.35);display:none;align-items:center;justify-content:center;z-index:20}
-.modal.on{display:flex}
-.modal .box{background:#fff;border-radius:10px;padding:18px;width:360px;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.2)}
-.modal .box h4{margin:0 0 10px;font-size:15px}
-.modal textarea{width:100%;height:160px;font:12px var(--mono);border:1px solid var(--line);border-radius:6px;padding:6px}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
-.toast.on{opacity:1}
-.legend{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:11px;color:var(--ink2)}
-.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#fff}
-
-.ico{display:none}
-.sheethead{display:none}
-.draftbar{position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:4;display:none;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
-.draftbar.on{display:flex}
-.draftbar .btn{padding:8px 14px}
-.mobbar{display:none}
-.pager{position:absolute;top:10px;right:10px;z-index:3;display:flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.06);max-width:46%}
-.pager button{min-width:38px;font-size:16px}.pager .pn{font-size:12px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
-.zl{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;font-size:13px}.zl:hover{background:#f3f2ee}.zl .sw{width:12px;height:12px;border:2px dashed #0f766e;border-radius:2px}.zl .t{flex:1;cursor:pointer}
-#backdrop{display:none}
-.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
-canvas#cv{touch-action:none}
-body{touch-action:manipulation}
-@media (max-width:900px){
-  html,body{font-size:14px;overscroll-behavior:none}
-  header{height:48px;gap:8px;padding:0 10px;padding-top:env(safe-area-inset-top)}
-  header h1{font-size:14px}
-  .lg{display:none}
-  #saveState{display:none}
-  nav.tabs{position:fixed;left:0;right:0;bottom:0;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--line);z-index:12;justify-content:space-around;gap:0}
-  nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;border-bottom:0;border-top:2px solid transparent}
-  nav.tabs button.on{border-top-color:var(--accent);color:var(--accent)}
-  .ico{display:block;font-size:18px;font-weight:600;line-height:1}
-  .view{height:calc(100% - 48px - 58px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
-  aside#leftPane{position:fixed;top:0;bottom:0;left:0;width:86vw;max-width:340px;z-index:16;transform:translateX(-105%);visibility:hidden;transition:transform .22s,visibility .22s;box-shadow:4px 0 20px rgba(0,0,0,.15);padding-top:calc(12px + env(safe-area-inset-top))}
-  aside#leftPane.open{transform:none;visibility:visible}
-  aside#rightPane{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));top:auto;width:auto;max-height:62vh;z-index:16;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;transform:translateY(calc(100% + 90px));visibility:hidden;transition:transform .22s,visibility .22s;box-shadow:0 -6px 20px rgba(0,0,0,.15)}
-  aside#rightPane.open{transform:none;visibility:visible}
-  .toast{bottom:calc(140px + env(safe-area-inset-bottom))}
-  .sheethead{display:flex;justify-content:space-between;align-items:center;margin:-2px 0 10px;font-size:15px}
-  #backdrop.on{display:block;position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:15}
-  .toolbar{left:6px;right:6px;top:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .toolbar::-webkit-scrollbar{display:none}
-  .toolbar button{padding:8px 11px;white-space:nowrap;flex:none;font-size:13px}
-  .hint{top:58px;bottom:auto;left:6px;right:6px}
-  .pager{top:auto;bottom:62px;right:6px;max-width:70%}.pager .pn{max-width:150px}
-  .hint span{font-size:11px;padding:3px 7px}
-  .hint #hintL{max-width:68%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .hint #hintR:empty{display:none}
-  .mobbar{display:flex;position:absolute;left:6px;right:6px;bottom:6px;z-index:4;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-  .mobbar select{flex:1;min-width:0;padding:8px 6px}
-  .mobbar #mFloor{flex:0 0 72px}
-  .mobbar .btn{padding:8px 10px}
-  .draftbar{bottom:66px}
-  input,select,textarea{font-size:16px!important}
-  .field input,.field select{padding:9px 10px}
-  .btn{padding:8px 12px}
-  .btn.sm{padding:5px 9px}
-  .page{padding:14px 12px 24px}
-  .page h2{font-size:17px}
-  .filters{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding-bottom:4px}
-  .fbox{flex:none;min-width:130px}
-  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .kpi{min-width:0;padding:8px 10px}
-  .kpi .v{font-size:17px}
-  .bar{gap:6px}
-  .bar .sp{display:none}
-  #g1,#g2,#g3{padding:7px 6px}
-  table.grid th,table.grid td{padding:6px 7px;font-size:12px}
-  .shp{padding:9px 8px;font-size:13px}
-  .sheet{padding:10px 8px}
-  .modal .box{width:92vw}
-}
-.modal .box.wide{width:820px}
-.rv{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:8px 0}
-.rv table{width:100%}
-.rv td,.rv th{padding:4px 6px!important}
-.rv input[type=number]{width:70px}
-.rv .src{font:11px var(--mono);color:var(--ink3)}
-.rv tr.dup td{background:#fff8e6}
-details.raw{margin-top:6px;font-size:12px}
-details.raw pre{max-height:140px;overflow:auto;background:#f6f5f1;padding:6px;border-radius:6px;white-space:pre-wrap;font:11px var(--mono)}
-.odbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
-.odbar .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.odpath{font-size:12px;color:var(--ink2);margin:4px 0;display:flex;gap:4px;flex-wrap:wrap}
-.odpath a{color:var(--sel);cursor:pointer}
-.odlist{max-height:48vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
-.oditem{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--line2);cursor:pointer;font-size:13px}
-.oditem:hover{background:#f6f5f1}
-.oditem.dis{opacity:.45;cursor:default}
-.oditem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oditem .sz{font:11px var(--mono);color:var(--ink3);white-space:nowrap}
-.oditem.sel{background:#e3eaff}
+:root{--bg:#fbfaf7;--ink:#1f2328;--mut:#6b6f76;--line:#e4e1da;--acc:#c2410c;--card:#fff;
+  --wall:#d97706;--slab:#059669;--col:#dc2626;--beam:#2563eb;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-size:15px;cursor:pointer;white-space:nowrap}
+.btn:disabled{opacity:.4}.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}.btn.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.sm{padding:5px 9px;font-size:13px;border-radius:8px}.btn.dan{color:#b91c1c}
+#app{display:flex;flex-direction:column;height:100%;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+header h1{font-size:17px;margin:0 auto 0 2px;font-weight:700}header h1 b{color:var(--acc)}
+#stage{position:relative;flex:1;overflow:hidden;background:#ecebe6;touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--mut);text-align:center;padding:24px;font-size:15px}
+#pager{position:absolute;left:8px;right:8px;top:8px;display:none;align-items:center;gap:6px;z-index:2}
+#pager .nm{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#draw{position:absolute;left:8px;right:8px;bottom:8px;display:none;gap:6px;z-index:2;align-items:center}
+#draw .msg{flex:1;background:rgba(31,35,40,.88);color:#fff;border-radius:10px;padding:9px 12px;font-size:14px}
+#tip{position:absolute;left:50%;transform:translateX(-50%);top:54px;background:rgba(31,35,40,.88);color:#fff;border-radius:10px;padding:7px 12px;font-size:13px;z-index:2;pointer-events:none;display:none;max-width:92%;text-align:center}
+footer{border-top:1px solid var(--line);background:var(--bg);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+.types{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.types button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:9px 2px;font-size:15px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px}
+.types button small{font-size:10.5px;font-weight:500;color:var(--mut)}
+.types button.on{color:#fff}.types button.on small{color:rgba(255,255,255,.85)}
+.types [data-t="이동"].on{background:var(--ink);border-color:var(--ink)}
+.types [data-t="벽체"].on{background:var(--wall);border-color:var(--wall)}.types [data-t="슬래브"].on{background:var(--slab);border-color:var(--slab)}
+.types [data-t="기둥"].on{background:var(--col);border-color:var(--col)}.types [data-t="보"].on{background:var(--beam);border-color:var(--beam)}
+.opts{display:flex;gap:6px;margin-top:7px}
+.opts select,.opts input{border:1px solid var(--line);border-radius:10px;padding:9px 8px;font-size:15px;background:#fff;min-width:0}
+.opts select{flex:1}.opts input{width:112px}
+.sum{display:flex;justify-content:space-between;align-items:center;margin-top:7px;font-size:14px;color:var(--mut)}
+.sum b{color:var(--ink);font-size:16px}
+/* 시트 */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.sheet .box{background:var(--bg);width:100%;max-width:720px;max-height:88%;border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+@media(min-width:760px){.sheet{align-items:center}.sheet .box{border-radius:16px}}
+.sheet .hd{display:flex;align-items:center;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sheet .hd h2{font-size:17px;margin:0 auto 0 0}
+.sheet .bd{overflow:auto;padding:12px 14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}th{font-size:12px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:700;background:#f3f2ee}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.lib input{width:64px;border:1px solid var(--line);border-radius:6px;padding:4px 5px;font-size:13px}
+.note{font-size:13px;color:var(--mut);line-height:1.5}
+.field{margin:8px 0}.field label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.field input,.field select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;background:#fff}
+#modal .box{max-width:460px}
+#toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+#pop{position:absolute;z-index:3;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:10px;width:250px;display:none;font-size:14px}
+#pop .r{display:flex;gap:6px;align-items:center;margin-top:6px}#pop select,#pop input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:14px}
 </style>
 </head>
 <body>
-<header>
-  <h1>타설물량 <span>집계</span></h1>
-  <nav class="tabs">
-    <button data-tab="draw" class="on"><b class="ico">✎</b>① 도면 구획</button>
-    <button data-tab="lib"><b class="ico">≡</b>② 부재 일람표</button>
-    <button data-tab="sum"><b class="ico">Σ</b>③ 물량 집계</button>
-  </nav>
-  <div class="sp"></div>
-  <button class="btn acc" id="btnInstall" style="display:none">앱 설치</button>
-  <span id="saveState" class="muted" style="font-size:12px"></span>
-  <button class="btn" id="btnProjSave"><span class="lg">프로젝트 </span>저장</button>
-  <label class="btn"><span class="lg">프로젝트 </span>열기<input type="file" id="projFile" accept=".json" hidden></label>
-</header>
-
-<!-- ① 도면 구획 -->
-<section class="view on" id="v-draw">
-  <aside id="leftPane">
-    <div class="sheethead"><b>도면 · 설정</b><button class="btn sm" data-close>닫기</button></div>
-    <h3>도면</h3>
-    <label class="drop" id="drop">PDF · JPG · PNG · DXF · DWG<br><span class="note">클릭하거나 끌어다 놓기</span>
-      <input type="file" id="fileIn" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.dxf,.dwg" hidden></label>
-    <button class="btn od" data-od="draw" style="width:100%;margin-top:6px">☁ 원드라이브에서 열기</button>
-    <p class="note" style="margin:6px 0 0">DWG·DXF는 실제 치수(mm)로 축척이 자동으로 잡혀요. DWG는 처음 열 때 변환 엔진(약 11MB)을 받아요.</p>
-    <div id="sheetList" style="margin-top:10px"></div>
-
-    <div class="bar" style="margin:8px 0 0"><button class="btn sm" onclick="showDiag()">진단 정보</button><span class="note" id="verLbl"></span></div>
-    <h3>층 / 층고</h3>
-    <table class="mini" id="floorTbl"></table>
-    <button class="btn sm" id="addFloor" style="margin-top:4px">+ 층 추가</button>
-
-    <h3>계산 설정</h3>
-    <div class="field"><label>보 춤에서 슬래브 두께 공제 (mm)</label><input type="number" id="setBeamDeduct" min="0"></div>
-    <div class="field"><label>기둥·벽 높이 공제 (mm, 층고에서)</label><input type="number" id="setColDeduct" min="0"></div>
-    <p class="note">0이면 공제하지 않습니다. 겹치는 부분을 빼려면 여기서 설정하세요.</p>
-    <div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="setSteelDed" style="width:auto"> 매입 철골(SRC) 체적 공제</label></div>
-    <p class="note">일람표의 [철골 규격]·[As]가 있는 부재는 콘크리트 체적에서 철골 단면적 × 길이(기둥은 높이)를 뺍니다.</p>
-  </aside>
-
-  <div class="stage" id="stage">
-    <div class="toolbar" id="toolbar">
-      <button data-tool="select" class="on" title="선택·이동 (V)">선택</button>
-      <div class="sep"></div>
-      <button data-tool="rect" title="사각형 면적 (R)">사각 구획</button>
-      <button data-tool="poly" title="다각형 면적 (P)">다각 구획</button>
-      <button data-tool="line" title="길이 (L)">길이</button>
-      <button data-tool="count" title="개수 (C)">개수</button>
-      <div class="sep"></div>
-      <button data-tool="zone" title="타설 구획: 한 번 드래그로 영역 지정 (Z)">타설 구획</button>
-      <div class="sep"></div>
-      <button data-tool="scale" title="축척 설정 (S)">축척</button>
-      <div class="sep"></div>
-      <button data-tool="ocr" title="도면의 일람표 영역을 드래그해서 읽기">일람표 인식</button>
-      <button id="fitBtn" title="화면 맞춤 (F)">맞춤</button>
-    </div>
-    <div class="pager" id="pager"><button class="btn sm" id="pgPrev" title="이전 도면 (PageUp / [)">◀</button><span class="pn" id="pgName"></span><button class="btn sm" id="pgNext" title="다음 도면 (PageDown / ])">▶</button></div>
+<div id="app">
+  <header>
+    <h1>타설<b>물량</b></h1>
+    <label class="btn" for="fileIn">도면 열기</label><input id="fileIn" type="file" accept=".pdf,.dwg,.dxf,image/*,application/pdf,application/octet-stream,*/*" multiple hidden>
+    <button class="btn" id="bLib">일람표</button>
+    <button class="btn pri" id="bSum">집계</button>
+  </header>
+  <div id="stage">
     <canvas id="cv"></canvas>
-    <div class="empty" id="sheetLoading" style="display:none;background:rgba(231,229,223,.85)"><div style="font-weight:600;color:var(--ink)">도면 그리는 중…</div><div class="note">DWG는 처음에 변환 엔진을 받느라 시간이 걸려요</div></div>
-    <div class="empty" id="sheetErr" style="display:none;z-index:4;padding:20px;text-align:center"></div>
-    <div class="empty" id="emptyMsg">
-      <div style="font-size:15px;font-weight:600;color:var(--ink)">도면을 올려 시작하세요</div>
-      <div class="note">① 도면 업로드 → ② 축척 설정 → ③ 부호 선택 후 구획 그리기</div>
-      <button class="btn acc" onclick="document.getElementById('fileIn').click()" style="margin-top:6px">도면 올리기</button>
-    </div>
-    <div class="hint"><span id="hintL">휠: 확대/축소 · 빈 곳 드래그: 이동</span><span id="hintR"></span></div>
-    <div class="draftbar" id="draftBar"><button class="btn" id="dUndo">↶ 점 취소</button><button class="btn" id="dCancel">취소</button><button class="btn pri" id="dDone">완료</button></div>
-    <div class="mobbar" id="mobBar"><button class="btn" id="mSheets">☰ 도면</button><select id="mCode" class="btn"></select><select id="mFloor" class="btn"></select><button class="btn" id="mProps">속성</button></div>
+    <div id="empty"><div style="font-size:40px">📐</div><div>[도면 열기]로 PDF·DWG·DXF·사진 도면을 여세요.<br>아래에서 <b>벽체·슬래브·기둥·보</b>를 고르고 도면 위에 그리면 물량이 계산돼요.</div><label class="btn acc" for="fileIn">도면 열기</label></div>
+    <div id="pager"><button class="btn" id="pgP">◀</button><div class="nm" id="pgN"></div><button class="btn" id="pgX">▶</button></div>
+    <div id="tip"></div>
+    <div id="draw"><div class="msg" id="drawMsg"></div><button class="btn" id="dUndo">↶</button><button class="btn pri" id="dDone">완료</button></div>
+    <div id="pop"></div>
   </div>
-
-  <aside class="right" id="rightPane">
-    <div class="sheethead"><b>구획 속성</b><button class="btn sm" data-close>닫기</button></div>
-    <h3>새 구획 입력값</h3>
-    <div class="card">
-      <div class="field"><label>부재 부호 (일람표)</label><select id="curCode"></select></div>
-      <div class="row2">
-        <div class="field"><label>층</label><select id="curFloor"></select></div>
-        <div class="field"><label>타설 구획</label><input id="curZone" list="zoneList" placeholder="예: 1공구"></div>
-      </div>
-      <div class="field"><label>벽체·기둥 타설 높이 (mm) <span class="note">비우면 층고</span></label><input id="curH" type="number" inputmode="numeric" placeholder="층고 사용"></div>
-      <datalist id="zoneList"></datalist>
+  <footer>
+    <div class="types">
+      <button data-t="이동">이동<small>보기·고치기</small></button>
+      <button data-t="벽체">벽체<small>선 긋기</small></button>
+      <button data-t="슬래브">슬래브<small>영역 찍기</small></button>
+      <button data-t="기둥">기둥<small>점 찍기</small></button>
+      <button data-t="보">보<small>선 긋기</small></button>
     </div>
-
-    <h3>선택한 구획</h3>
-    <div id="selPanel" class="note">도면에서 구획을 클릭하면 여기서 수정할 수 있어요.</div>
-
-    <h3>타설 구획 <span id="zoneCount" class="chip"></span></h3>
-    <div id="zoneListBox"></div>
-    <h3>이 도면의 구획 <span id="shpCount" class="chip"></span></h3>
-    <div id="shapeList"></div>
-    <h3>색상</h3>
-    <div class="legend" id="legend"></div>
-  </aside>
-</section>
-<div id="backdrop"></div>
-
-<!-- ② 일람표 -->
-<section class="view" id="v-lib">
-  <div class="page">
-    <h2>부재 일람표</h2>
-    <p class="note">부호별 단면 치수(mm)를 입력하세요. 체적 계산 규칙은 아래와 같습니다.</p>
-    <div class="note" style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;line-height:1.7">
-      <b>슬래브·기초 (면적 구획)</b> 면적 × T &nbsp;·&nbsp;
-      <b>보 (길이)</b> 길이 × B × (H − 슬래브 공제) &nbsp;·&nbsp;
-      <b>벽체 (길이)</b> 길이 × T × (층고 − 공제) &nbsp;·&nbsp;
-      <b>기둥 (개수)</b> 개수 × B × H × (층고 − 공제) &nbsp;·&nbsp;
-      <b>독립기초·기타 (개수)</b> 개수 × B × H × T &nbsp;·&nbsp;
-      <b>기타 (길이)</b> 길이 × B × H
-    </div>
-    <div class="bar">
-      <button class="btn" id="libAdd">+ 행 추가</button>
-      <button class="btn" id="libJunk" title="숫자만 있는 등 잘못 읽힌 부호 지우기">잘못 읽힌 부호 정리</button>
-      <label class="btn">엑셀/CSV 불러오기<input type="file" id="libFile" accept=".xlsx,.xls,.csv,.json" hidden></label>
-      <label class="btn acc">도면·사진·PDF에서 읽기<input type="file" id="schedFile" accept=".pdf,.jpg,.jpeg,.png,.webp,.dxf,.dwg,image/*" multiple hidden></label>
-      <button class="btn od" data-od="lib">☁ 원드라이브에서 읽기</button>
-      <button class="btn" id="libPaste">엑셀에서 붙여넣기</button>
-      <span class="note">도면 탭의 <b>[일람표 인식]</b>으로 도면 위 일람표 영역만 골라 읽을 수도 있어요</span>
-    </div>
-    <div class="tw"><table class="grid" id="libTbl"></table></div>
-  </div>
-</section>
-
-<!-- ③ 집계 -->
-<section class="view" id="v-sum">
-  <div class="page">
-    <h2>물량 집계</h2>
-    <div class="bar">
-      <span>집계 기준</span>
-      <select id="g1" class="btn"></select><span class="muted">›</span>
-      <select id="g2" class="btn"></select><span class="muted">›</span>
-      <select id="g3" class="btn"></select>
-      <span style="margin-left:12px">할증률</span>
-      <input type="number" id="loss" class="btn" style="width:70px" step="0.5" min="0"> %
-      <span class="sp" style="flex:1"></span>
-      <button class="btn" id="copyTbl">표 복사</button>
-      <button class="btn acc" id="xlsxBtn">엑셀로 내보내기</button>
-    </div>
-    <div class="filters" id="filters"></div>
-    <div class="kpis" id="kpis"></div>
-    <div class="tw"><table class="grid" id="sumTbl"></table></div>
-    <h3 style="margin-top:24px">상세 내역</h3>
-    <div class="tw"><table class="grid" id="detTbl"></table></div>
-  </div>
-</section>
-
-<div class="modal" id="modal"><div class="box">
-  <h4 id="mTitle"></h4><div id="mBody"></div>
-  <div class="bar" style="justify-content:flex-end;margin-bottom:0"><button class="btn" id="mCancel">취소</button><button class="btn pri" id="mOk">확인</button></div>
-</div></div>
-<div class="toast" id="toast"></div>
-
+    <div class="opts" id="opts"><select id="code"></select><input id="hgt" type="number" inputmode="numeric" placeholder="높이 mm"></div>
+    <div class="sum"><span id="sumL">그린 물량 0개</span><span>합계 <b id="sumV">0.00</b> m³</span></div>
+  </footer>
+</div>
+<div class="sheet" id="shLib"><div class="box"><div class="hd"><h2>부재 일람표</h2><label class="btn sm" for="libIn">엑셀 불러오기</label><input id="libIn" type="file" accept=".xlsx,.xls,.csv,.json" hidden><button class="btn sm" id="libAdd">+ 추가</button><button class="btn sm" data-close>닫기</button></div><div class="bd" id="libBd"></div></div></div>
+<div class="sheet" id="shSum"><div class="box"><div class="hd"><h2>물량 집계</h2><button class="btn sm acc" id="xlsx">엑셀로 내보내기</button><button class="btn sm" data-close>닫기</button></div><div class="bd" id="sumBd"></div></div></div>
+<div class="sheet" id="modal"><div class="box"><div class="hd"><h2 id="mT"></h2></div><div class="bd" id="mB"></div><div class="hd" style="border-top:1px solid var(--line);border-bottom:0;justify-content:flex-end"><button class="btn" id="mC">취소</button><button class="btn pri" id="mO">확인</button></div></div></div>
+<div id="toast"></div>
 <script>
 'use strict';
-/* ---------- 상태 ---------- */
-const TYPES=['기초','기둥','보','슬래브','벽체','계단','기타'];
-const TCOLOR={'기초':'#7c3aed','기둥':'#dc2626','보':'#2563eb','슬래브':'#059669','벽체':'#d97706','계단':'#db2777','기타':'#475569'};
-const GROUPS={none:'(없음)',floor:'층',type:'부재종류',code:'부호',zone:'타설 구획',sheet:'도면'};
-let S={
-  v:1, sheets:[], shapes:[], zones:[],
-  floors:[{name:'B1',h:4500},{name:'1F',h:4200},{name:'2F',h:3600},{name:'RF',h:3600}],
-  lib:[
-    {code:'F1',type:'기초',B:2400,H:2400,T:600,note:'독립기초 예시'},
-    {code:'C1',type:'기둥',B:600,H:600,T:0,note:''},
-    {code:'G1',type:'보',B:400,H:700,T:0,note:''},
-    {code:'B1',type:'보',B:300,H:600,T:0,note:''},
-    {code:'S1',type:'슬래브',B:0,H:0,T:210,note:''},
-    {code:'W1',type:'벽체',B:0,H:0,T:250,note:''},
-  ],
-  set:{beamDeduct:0,colDeduct:0,loss:0,g1:'floor',g2:'type',g3:'code',filt:{}},
-  cur:{code:'S1',floor:'1F',zone:''}, activeSheet:null
-};
-const FILES={};      // fileId -> {name, kind, data:ArrayBuffer}
-const BG={};const DXFTXT={};const CADT={};         // sheetId -> canvas/image
-let view={x:0,y:0,z:1};
-let tool='select', draft=null, selId=null, drag=null;
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+
+/* ================= 간편 타설물량 ================= */
+const APP_VER='2.0.0';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
+const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const r3=n=>Math.round(n*1000)/1000;
-const fmt=(n,d=3)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const TYPES=['벽체','슬래브','기둥','보'];
+const COLOR={'벽체':'#d97706','슬래브':'#059669','기둥':'#dc2626','보':'#2563eb'};
+const KIND={'벽체':'line','보':'line','슬래브':'poly','기둥':'pt'};
+const UNIT={'line':'m','poly':'㎡','pt':'개'};
+function isMobile(){return window.matchMedia('(max-width:900px)').matches}
+function logErr(w,e){console.warn(w,e)}
+let S={v:2,sheets:[],shapes:[],lib:[],active:null,cur:{t:'벽체',code:{},h:{'벽체':3000,'기둥':3000}}};
+const FILES={},BG={},DXFTXT={},CADT={};
+let view={x:0,y:0,z:1},DPR=1,draft=null,popId=null,scaleDraft=null;
+
 function errMsg(e){const n=e&&e.name||'';if(n==='NotFoundError'||n==='NotReadableError')return '파일을 읽지 못했어요. 휴대폰에 다운로드한 파일로 다시 골라주세요';return (e&&e.message)||String(e)}
 function busy(m){const t=$('#toast');clearTimeout(t._t);if(m){t.textContent=m;t.classList.add('on')}else t.classList.remove('on')}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)}
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-
-/* ---------- 모달 ---------- */
-function modal(title,html,onOk){
-  $('#mOk').textContent='확인';$('#mOk').style.display='';$('#mCancel').style.display='';
-  $('#mTitle').textContent=title;$('#mBody').innerHTML=html;$('#modal').classList.add('on');
-  const f=$('#mBody').querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),30);
-  const close=()=>$('#modal').classList.remove('on');
-  $('#mOk').onclick=()=>{if(onOk($('#mBody'))!==false)close()};
-  $('#mCancel').onclick=close;
-  $('#mBody').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')$('#mOk').click();if(e.key==='Escape')close()};
-}
-
-/* ---------- 저장 (IndexedDB) ---------- */
-let idb=null;
-function openDB(){return new Promise(res=>{try{const r=indexedDB.open('pour-qty',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv')};r.onsuccess=()=>{idb=r.result;res(idb)};r.onerror=()=>res(null)}catch(e){res(null)}})}
-function idbPut(k,v){return new Promise(res=>{if(!idb)return res();try{const t=idb.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}
-function idbGet(k){return new Promise(res=>{if(!idb)return res(null);try{const q=idb.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
-let saveT=null;
-function save(){clearTimeout(saveT);$('#saveState').textContent='저장 중…';saveT=setTimeout(async()=>{await idbPut('state',JSON.parse(JSON.stringify(S)));$('#saveState').textContent=idb?'이 브라우저에 자동 저장됨':'자동 저장 불가 — 프로젝트 저장을 이용하세요'},400)}
-
-/* ---------- 탭 ---------- */
-$$('nav.tabs button').forEach(b=>b.onclick=()=>{
-  $$('nav.tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.tab));
-  if(b.dataset.tab==='draw'){resize()} if(b.dataset.tab==='lib')renderLib(); if(b.dataset.tab==='sum')renderSum();
-});
-
-/* ---------- 파일 불러오기 ---------- */
-const drop=$('#drop');
-['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
-['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
-drop.addEventListener('drop',async ev=>handleFiles(await grabFiles(ev.dataTransfer)));
-// 고른 파일을 즉시 메모리로 읽어둠 (안드로이드·클라우드 파일은 나중에 읽으면 권한이 사라짐)
 async function grabFiles(input){
   const list=[...(input.files||[])];const out=[],bad=[];
   busy(list.length?'파일 읽는 중…':null);
@@ -426,33 +138,10 @@ async function grabFiles(input){
   out.sort((a,b)=>list.findIndex(f=>f.name===a.name)-list.findIndex(f=>f.name===b.name));
   return out;
 }
-$('#fileIn').onchange=async e=>{const l=await grabFiles(e.target);if(l.length)handleFiles(l)};
-$('#stage').addEventListener('dragover',e=>e.preventDefault());
-$('#stage').addEventListener('drop',async e=>{e.preventDefault();handleFiles(await grabFiles(e.dataTransfer))});
 
 // 휴대폰은 큰 캔버스를 못 그려서(하얀 화면) 픽셀 수를 제한
 function fitScale(w,h,maxK){const maxSide=isMobile()?4096:6000,maxArea=isMobile()?12e6:30e6;let k=Math.min(maxK,maxSide/Math.max(w,h));if(w*h*k*k>maxArea)k=Math.sqrt(maxArea/(w*h));return k}
 async function ensurePDF(){if(typeof pdfjsLib!=='undefined')return true;for(const u of ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js']){await new Promise(res=>{const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=res;document.head.appendChild(sc)})}return typeof pdfjsLib!=='undefined'}
-async function handleFiles(list){
-  let first=null;
-  for(const f of list){
-    const ext=f.name.split('.').pop().toLowerCase();
-    const data=await f.arrayBuffer(); const fid=uid();
-    const kind=ext==='pdf'?'pdf':ext==='dxf'?'dxf':ext==='dwg'?'dwg':'img';
-    FILES[fid]={name:f.name,kind,data}; await idbPut('file:'+fid,FILES[fid]);
-    try{
-      if(kind==='pdf'){
-        if(!(await ensurePDF()))throw new Error('PDF 엔진을 불러오지 못했어요 (인터넷 연결 확인)');
-        const doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
-        for(let p=1;p<=doc.numPages;p++){const sh=addSheet({fileId:fid,kind,page:p,name:f.name.replace(/\.pdf$/i,'')+(doc.numPages>1?` (${p}p)`:'')});if(!first)first=sh}
-      }else{const base=f.name.replace(/\.[^.]+$/,'');let parts=null;if(kind==='dxf'||kind==='dwg'){try{busy('도면 나누는 중…');parts=await splitCad(fid,base)}catch(e){logErr('도면 나누기',e)}finally{busy(null)}}
-        if(parts){for(const o of parts){const sh=addSheet(o);if(!first)first=sh}toast(`도면 ${parts.length}장을 찾아 한 장씩 나눴어요`)}else{const sh=addSheet({fileId:fid,kind,page:1,name:base,splitChk:true});if(!first)first=sh}}
-    }catch(e){logErr('파일 열기',e);toast('열기 실패: '+errMsg(e))}
-  }
-  renderSheets();save();
-  if(first)selectSheet(first.id);   // 새로 불러온 도면을 바로 화면에 표시
-}
-/* ---------- CAD 한 파일 안의 여러 도면(도곽) 나누기 ---------- */
 const OUTC={};
 async function cadOut(fid,F){if(OUTC[fid])return OUTC[fid];F=F||FILES[fid];const out=F.kind==='dwg'?await dwgOut(F.data):dxfOut(new TextDecoder(guessEnc(F.data)).decode(F.data));OUTC[fid]=out;return out}
 function findFrames(out){
@@ -492,39 +181,6 @@ function frameTitle(out,f){const inF=o=>o.k==='t'&&o.p[0]>=f[0]&&o.p[0]<=f[2]&&o
   return [no&&no[0],tt&&String(tt.s).replace(/\s+/g,' ').trim()].filter(Boolean).join(' ')}
 async function splitCad(fid,base){const F=FILES[fid];const out=await cadOut(fid,F);const fs=findFrames(out);if(fs.length<2)return null;
   return fs.map((f,i)=>({fileId:fid,kind:F.kind,page:1,crop:f,name:(t=>t?`${t} · ${base}`:`${base} (${i+1})`)(frameTitle(out,f))}))}
-async function maybeSplit(sh){if(sh.crop||sh.splitChk||(sh.kind!=='dxf'&&sh.kind!=='dwg'))return false;sh.splitChk=true;
-  if(S.shapes.some(x=>x.sheetId===sh.id))return false;let parts=null;try{parts=await splitCad(sh.fileId,sh.name)}catch(e){logErr('도면 나누기',e)}if(!parts)return false;
-  const i=S.sheets.indexOf(sh);const ns=parts.map(o=>({id:uid(),scale:null,...o}));S.sheets.splice(i,1,...ns);delete BG[sh.id];S.zones=S.zones.filter(z=>z.sheetId!==sh.id);
-  toast(`한 파일 안의 도면 ${ns.length}장을 한 장씩 나눴어요 · ◀ ▶로 넘기세요`);save();selectSheet(ns[0].id);return true}
-function addSheet(o){const sh={id:uid(),scale:null,...o};S.sheets.push(sh);return sh}
-
-async function loadBG(sh){
-  if(BG[sh.id])return BG[sh.id];
-  let F=FILES[sh.fileId]; if(!F){F=await idbGet('file:'+sh.fileId); if(F)FILES[sh.fileId]=F}
-  if(!F)throw new Error('저장된 도면 파일을 찾지 못했어요. 도면을 다시 불러와 주세요');
-  if(F.kind==='img'){
-    const url=URL.createObjectURL(new Blob([F.data]));
-    const im=new Image(); await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=url});
-    BG[sh.id]=im; return im;
-  }
-  if(F.kind==='pdf'){
-    if(!(await ensurePDF()))throw new Error('PDF 엔진을 불러오지 못했어요 (인터넷 연결 확인)');
-    const doc=await pdfjsLib.getDocument({data:F.data.slice(0)}).promise;
-    const pg=await doc.getPage(sh.page); const v0=pg.getViewport({scale:1});
-    const sc=fitScale(v0.width,v0.height,4); const vp=pg.getViewport({scale:sc});
-    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
-    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-    await pg.render({canvasContext:x,viewport:vp}).promise;
-    if(sh.pdfScale==null){sh.pdfScale=sc}
-    BG[sh.id]=c; return c;
-  }
-  if(F.kind==='dxf'||F.kind==='dwg'){
-    const r=renderOut(await cadOut(sh.fileId,F),sh.crop);
-    if(!r)throw new Error('도면에서 도형을 찾지 못했어요');
-    if(!sh.scale){sh.scale=r.mmPerPx;save()}
-    DXFTXT[sh.id]=r.texts;CADT[sh.id]=r.tf;BG[sh.id]=r.canvas; return r.canvas;
-  }
-}
 function guessEnc(buf){const head=new TextDecoder('latin1').decode(buf.slice(0,4000));const m=head.match(/\$DWGCODEPAGE\s*\r?\n\s*3\s*\r?\n\s*(\S+)/);if(m&&/949|ANSI_949|KSC/i.test(m[1]))return 'euc-kr';return 'utf-8'}
 
 /* ---------- 최소 DXF 파서 ---------- */
@@ -646,60 +302,6 @@ async function dwgOut(buf){
   return out;
 }
 async function renderDWG(buf){return renderOut(await dwgOut(buf))}
-
-/* ---------- 도면 목록 ---------- */
-function renderSheets(){
-  $('#sheetList').innerHTML=S.sheets.map(sh=>{const n=S.shapes.filter(x=>x.sheetId===sh.id).length;return `<div class="sheet ${sh.id===S.activeSheet?'on':''}" data-id="${sh.id}"><span class="nm" title="${esc(sh.name)}">${esc(sh.name)}</span><span class="sc">${sh.scale?'':'<span class=warn>축척?</span> '}${n||''}</span><button class="btn sm danger" data-del="${sh.id}" title="삭제">×</button></div>`}).join('');
-  $$('#sheetList .sheet').forEach(d=>d.onclick=e=>{if(e.target.dataset.del)return;selectSheet(d.dataset.id)});
-  $$('#sheetList [data-del]').forEach(b=>b.onclick=()=>{const id=b.dataset.del;const n=S.shapes.filter(x=>x.sheetId===id).length;
-    modal('도면 삭제',`<p class="note">이 도면과 구획 ${n}개를 삭제할까요?</p>`,()=>{S.sheets=S.sheets.filter(s=>s.id!==id);S.shapes=S.shapes.filter(x=>x.sheetId!==id);S.zones=S.zones.filter(x=>x.sheetId!==id);delete BG[id];if(S.activeSheet===id)S.activeSheet=S.sheets[0]?.id||null;renderSheets();refreshDraw();save()})});
-  $('#emptyMsg').style.display=S.sheets.length?'none':'flex';
-}
-async function selectSheet(id){
-  if(isMobile())closeSheets();
-  S.activeSheet=id;selId=null;draft=null;renderSheets();renderPager();renderZones();
-  const sh=curSheet();if(!sh){showSheetErr(null);draw();return}
-  showSheetErr(null);
-  if(!BG[sh.id]){busy(`${sh.name} 그리는 중…`);$('#sheetLoading').style.display='flex'}
-  try{const bg=await loadBG(sh);if(!bg)throw new Error('도면을 그리지 못했어요')}
-  catch(e){logErr('도면 표시 ('+sh.kind+')',e);showSheetErr(sh,errMsg(e))}
-  finally{busy(null);$('#sheetLoading').style.display='none'}
-  if(S.activeSheet!==id)return;
-  if(await maybeSplit(sh))return;
-  try{const g=guessFloor(sh);if(g.f&&g.sure){const fn=floorName(g.f);if(S.cur.floor!==fn){S.cur.floor=fn;const L=libFor(fn);if(!L.some(l=>l.code===S.cur.code)){const same=L.find(l=>codeBase(l.code)===codeBase(S.cur.code));if(same)S.cur.code=same.code}toast(`${sh.name.slice(0,24)} → 층 ${fn}`)}}}catch(_){}
-  fit();refreshDraw();save();
-  if(sh&&!sh.scale)setHint('먼저 [축척]으로 도면의 아는 치수 두 점을 찍어 축척을 맞춰주세요');
-}
-const curSheet=()=>S.sheets.find(s=>s.id===S.activeSheet);
-
-/* ---------- 층 / 설정 ---------- */
-function renderFloors(){
-  $('#floorTbl').innerHTML='<tr><th>층</th><th>층고(mm)</th><th></th></tr>'+S.floors.map((f,i)=>`<tr><td><input data-i="${i}" data-k="name" value="${esc(f.name)}"></td><td><input type="number" data-i="${i}" data-k="h" value="${f.h}"></td><td><button class="btn sm danger" data-fd="${i}">×</button></td></tr>`).join('');
-  $$('#floorTbl input').forEach(inp=>inp.onchange=()=>{const f=S.floors[inp.dataset.i];const old=f.name;if(inp.dataset.k==='h')f.h=+inp.value||0;else{f.name=inp.value.trim()||old;S.shapes.forEach(s=>{if(s.floor===old)s.floor=f.name});if(S.cur.floor===old)S.cur.floor=f.name}renderCur();refreshDraw();save()});
-  $$('#floorTbl [data-fd]').forEach(b=>b.onclick=()=>{S.floors.splice(+b.dataset.fd,1);renderFloors();renderCur();save()});
-}
-$('#addFloor').onclick=()=>{S.floors.push({name:(S.floors.length+1)+'F',h:3600});renderFloors();renderCur();save()};
-$('#setBeamDeduct').onchange=e=>{S.set.beamDeduct=+e.target.value||0;refreshDraw();save()};
-$('#setColDeduct').onchange=e=>{S.set.colDeduct=+e.target.value||0;refreshDraw();save()};
-$('#setSteelDed').onchange=e=>{S.set.steelDed=e.target.checked;refreshDraw();save()};
-
-// 부호 끝의 (B1F)/(3F) 같은 층 표시 → 층별 부호 목록
-const normF=f=>String(f||'').toUpperCase().replace(/\s|층/g,'').replace(/^지하(\d+)/,'B$1').replace(/^지상/,'').replace(/F$/,'');
-const codeFloor=c=>{const m=String(c).match(/\(([^()]+)\)\s*$/);return m?normF(m[1]):null};
-const codeBase=c=>String(c).replace(/\s*\([^()]+\)\s*$/,'');
-const fRank=f=>{f=normF(f);let m;if(m=f.match(/^B(\d+)$/))return -(+m[1]);if(m=f.match(/^(\d+)$/))return +m[1];if(m=f.match(/^PH(\d*)$/))return 100+(+m[1]||1);if(/^R$|^ROOF$|^지붕$/.test(f))return 200;return null};
-function floorIn(cf,f){if(!cf)return true;const parts=cf.split(',');const r=fRank(f);
-  return parts.some(p=>{p=p.trim();if(p.includes('~')){const [a,b]=p.split('~').map(fRank);if(a==null||b==null||r==null)return true;return r>=Math.min(a,b)&&r<=Math.max(a,b)}return normF(p)===normF(f)})}
-function libFor(floor){const L=S.lib.filter(l=>floorIn(codeFloor(l.code),floor));return L.length?L:S.lib}
-function curZoneObj(){return S.zones&&S.zones.find(z=>z.sheetId===S.activeSheet&&z.name===S.cur.zone&&z.codes&&z.codes.length)}
-function codeOpts(sel,floor,zone){const L=floor!==undefined?libFor(floor):S.lib;let list=L.some(l=>l.code===sel)?L:[...(S.lib.filter(l=>l.code===sel)),...L];
-  const o=l=>`<option value="${esc(l.code)}" ${l.code===sel?'selected':''}>${esc(l.code)} · ${esc(l.type)}${dimStr(l)?' · '+dimStr(l):''}</option>`;
-  const z=zone===undefined?curZoneObj():zone;if(z){const zc=z.codes.map(c=>S.lib.find(l=>l.code===c)).filter(Boolean);if(zc.length){const set=new Set(zc.map(l=>l.code));
-    return `<optgroup label="${esc(z.name)} 부재">${zc.map(o).join('')}</optgroup><optgroup label="전체 일람표">${list.filter(l=>!set.has(l.code)).map(o).join('')}</optgroup>`}}
-  return list.map(o).join('')}
-function floorOpts(sel){return S.floors.map(f=>`<option ${f.name===sel?'selected':''}>${esc(f.name)}</option>`).join('')}
-function dimStr(l){const a=[];if(l.B)a.push(l.B);if(l.H)a.push(l.H);let s=a.join('×');if(l.T)s+=(s?' ':'')+'T'+l.T;if(l.steel)s+=(s?' + ':'')+l.steel;return s}
-/* 철골 단면적(cm²) — H, ㅁ(BOX), 원형강관(P/Φ), L형, '+'로 조합 */
 function steelArea(spec){if(!spec)return 0;let tot=0;
   for(let part of String(spec).split('+')){part=part.toUpperCase().replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim();if(!part)continue;
     let k=1;const mk=part.match(/^(\d+)\s*[-×X*]\s*(?=[A-Zㅁ□ΦØ])/);if(mk&&+mk[1]<=8){k=+mk[1];part=part.slice(mk[0].length)}else part=part.replace(/^\d+(?=[A-Zㅁ□ΦØ])/,'');
@@ -711,653 +313,16 @@ function steelArea(spec){if(!spec)return 0;let tot=0;
     else if(/^(PL|FB)/.test(part)&&n.length>=2){a=n[0]*n[1]}
     tot+=k*a}
   return Math.round(tot)/100}
-function addFloorsFromLib(){
-  const have=new Set(S.floors.map(f=>normF(f.name)));const add=new Set();
-  S.lib.forEach(l=>{const f=codeFloor(l.code);if(f&&!f.includes('~')&&/^B?\d+$/.test(f)&&!have.has(f))add.add(f)});
-  if(!add.size)return 0;
-  const num=f=>f.startsWith('B')?-parseInt(f.slice(1)):parseInt(f);
-  add.forEach(f=>S.floors.push({name:(f.startsWith('B')?f:f)+'F',h:f.startsWith('B')?4500:3600}));
-  S.floors.sort((a,b)=>{const x=normF(a.name),y=normF(b.name);const nx=/^B?\d+$/.test(x)?num(x):999,ny=/^B?\d+$/.test(y)?num(y):999;return nx-ny});
-  return add.size;
-}
-function renderCur(){
-  if(!S.lib.find(l=>l.code===S.cur.code))S.cur.code=S.lib[0]?.code||'';
-  if(!S.floors.find(f=>f.name===S.cur.floor))S.cur.floor=S.floors[0]?.name||'';
-  { const L=libFor(S.cur.floor); if(!L.some(l=>l.code===S.cur.code)){const same=L.find(l=>codeBase(l.code)===codeBase(S.cur.code));S.cur.code=(same||L[0]||{}).code||S.cur.code} }
-  if(document.activeElement!==$('#curH'))$('#curH').value=S.cur.h||'';const fh=floorH(S.cur.floor);$('#curH').placeholder=fh?`층고 ${fh}`:'층고 사용';
-  $('#curCode').innerHTML=codeOpts(S.cur.code,S.cur.floor);$('#curFloor').innerHTML=floorOpts(S.cur.floor);$('#mCode').innerHTML=codeOpts(S.cur.code,S.cur.floor);$('#mFloor').innerHTML=floorOpts(S.cur.floor);$('#curZone').value=S.cur.zone;
-  const zs=[...new Set(S.shapes.map(s=>s.zone).filter(Boolean))];$('#zoneList').innerHTML=zs.map(z=>`<option value="${esc(z)}">`).join('');
-  $('#legend').innerHTML=TYPES.map(t=>`<span><i style="background:${TCOLOR[t]}"></i>${t}</span>`).join('');
-}
-$('#curCode').onchange=e=>{S.cur.code=e.target.value;save();suggestTool()};
-$('#curFloor').onchange=e=>{S.cur.floor=e.target.value;renderCur();save()};
-$('#curZone').oninput=e=>{S.cur.zone=e.target.value;save()};$('#curH').oninput=e=>{S.cur.h=+e.target.value||0;save()};$('#curZone').onchange=()=>renderCur();
-function suggestTool(){const l=libOf(S.cur.code);if(!l)return;const t={'기둥':'count','보':'line','벽체':'line','슬래브':'poly'}[l.type];if(t&&tool!=='select'&&tool!=='scale'&&tool!==t&&!(t==='poly'&&tool==='rect'))setTool(t==='poly'?'rect':t)}
-
-/* ---------- 계산 ---------- */
-const libOf=c=>S.lib.find(l=>l.code===c);
-const floorH=n=>(S.floors.find(f=>f.name===n)||{}).h||0;
 function polyArea(p){let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i][0]*q[1]-q[0]*p[i][1]}return Math.abs(a)/2}
 function polyLen(p){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s}
-function geo(s){const sh=S.sheets.find(x=>x.id===s.sheetId);const k=sh&&sh.scale?sh.scale/1000:null; // m per px
-  if(s.kind==='poly')return {u:'m²',q:k?polyArea(s.pts)*k*k:null};
-  if(s.kind==='line')return {u:'m',q:k?polyLen(s.pts)*k:null};
-  return {u:'개',q:s.pts.length};}
-function calc(s){
-  const l=libOf(s.code), g=geo(s), mult=+s.mult||1, adj=+s.adj||0;
-  const type=l?l.type:'기타';
-  const res={type,g,spec:l?dimStr(l):'',vol:0,f:'',warn:''};
-  if(!l){res.warn='일람표에 없는 부호';return res}
-  if(g.q==null){res.warn='축척 미설정';return res}
-  const B=(+l.B||0)/1000,H=(+l.H||0)/1000,T=(+l.T||0)/1000;
-  const hgt=(+s.h?+s.h:(floorH(s.floor)-(S.set.colDeduct||0)))/1000;
-  const q=g.q; let v=0,f='';
-  if(s.kind==='poly'){const d=T||H;v=q*d;f=`${fmt(q,2)}m² × ${fmt(d,3)}`}
-  else if(s.kind==='line'){
-    if(type==='보'){const h=H-(S.set.beamDeduct||0)/1000;v=q*B*h;f=`${fmt(q,2)}m × ${fmt(B,3)} × ${fmt(h,3)}`}
-    else if(type==='벽체'){const t=T||B;v=q*t*hgt;f=`${fmt(q,2)}m × ${fmt(t,3)} × ${fmt(hgt,3)}`}
-    else {const b=B,h=H||T;v=q*b*h;f=`${fmt(q,2)}m × ${fmt(b,3)} × ${fmt(h,3)}`}
-  } else {
-    if(type==='기둥'){v=q*B*H*hgt;f=`${q}개 × ${fmt(B,3)} × ${fmt(H,3)} × ${fmt(hgt,3)}`}
-    else {v=q*B*H*T;f=`${q}개 × ${fmt(B,3)} × ${fmt(H,3)} × ${fmt(T,3)}`}
-  }
-  if(+s.h&&(type==='벽체'||type==='기둥'))f+=' (높이 수기)';
-  if(!v)res.warn='치수 부족';
-  const As=(+l.As||steelArea(l.steel))/1e4; // m²
-  if(v&&As&&S.set.steelDed!==false){let L=0;
-    if(s.kind==='count'&&type==='기둥')L=q*hgt;else if(s.kind==='line'&&type!=='벽체')L=q;else if(s.kind==='line'&&type==='벽체')L=0;
-    if(L){const sv=Math.min(v,As*L);res.gross=v;res.steel=sv*mult;v-=sv;f=`(${f}) − 철골 ${fmt(As,4)}m² × ${fmt(L,3)}m`}}
-  v=v*mult+adj; if(mult!==1)f+=` × ${mult}`; if(adj)f+=` ${adj>0?'+':'−'} ${fmt(Math.abs(adj),3)}`;
-  res.vol=v;res.f=f;return res;
-}
-
-/* ---------- 캔버스 ---------- */
-const cv=$('#cv'),ctx=cv.getContext('2d');let DPR=1;
-function resize(){const r=$('#stage').getBoundingClientRect();DPR=window.devicePixelRatio||1;cv.width=r.width*DPR;cv.height=r.height*DPR;draw()}
-window.addEventListener('resize',resize);
-function fit(){const sh=curSheet();const bg=sh&&BG[sh.id];const r=$('#stage').getBoundingClientRect();if(!bg){view={x:0,y:0,z:1};return}
-  const w=bg.width,h=bg.height;const z=Math.min((r.width-40)/w,(r.height-90)/h);view={z,x:(r.width-w*z)/2,y:(r.height-h*z)/2+20};draw()}
-$('#fitBtn').onclick=fit;
-const toW=(sx,sy)=>[(sx-view.x)/view.z,(sy-view.y)/view.z];
-function evPt(e){const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
-
-function draw(){
-  updateDraftBar();
-  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
-  const sh=curSheet();if(!sh)return;
-  ctx.setTransform(DPR*view.z,0,0,DPR*view.z,DPR*view.x,DPR*view.y);
-  const bg=BG[sh.id];
-  if(bg){ctx.imageSmoothingEnabled=view.z<1;ctx.imageSmoothingQuality='high';ctx.drawImage(bg,0,0);ctx.strokeStyle='#bbb';ctx.lineWidth=1/view.z;ctx.strokeRect(0,0,bg.width,bg.height)}
-  const lw=2/view.z;
-  for(const z of S.zones.filter(x=>x.sheetId===sh.id)){const P=z.pts;ctx.setLineDash([10/view.z,6/view.z]);ctx.lineWidth=2.5/view.z;ctx.strokeStyle='#0f766e';ctx.fillStyle='rgba(15,118,110,.05)';
-    ctx.beginPath();P.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);
-    const x=Math.min(...P.map(p=>p[0])),y=Math.min(...P.map(p=>p[1]));const fs=14/view.z;ctx.font=`700 ${fs}px IBM Plex Sans KR, sans-serif`;const tw=ctx.measureText(z.name).width;
-    ctx.fillStyle='#0f766e';ctx.fillRect(x,y-fs*1.5,tw+12/view.z,fs*1.5);ctx.fillStyle='#fff';ctx.fillText(z.name,x+6/view.z,y-fs*.4)}
-  for(const s of S.shapes.filter(x=>x.sheetId===sh.id)){
-    const c=calc(s);const col=TCOLOR[c.type]||'#475569';const on=s.id===selId;
-    ctx.lineWidth=on?lw*1.8:lw;ctx.strokeStyle=on?'#1d4ed8':col;ctx.fillStyle=col+'33';
-    if(s.kind==='poly'){ctx.beginPath();s.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill();ctx.stroke()}
-    else if(s.kind==='line'){ctx.lineWidth=(on?7:5)/view.z;ctx.strokeStyle=(on?'#1d4ed8':col)+'cc';ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();s.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()}
-    else{for(const p of s.pts){ctx.beginPath();ctx.arc(p[0],p[1],7/view.z,0,Math.PI*2);ctx.fillStyle=on?'#1d4ed8':col;ctx.fill();ctx.lineWidth=1.5/view.z;ctx.strokeStyle='#fff';ctx.stroke()}}
-    if(on&&s.kind!=='count'){for(const p of s.pts){ctx.fillStyle='#fff';ctx.strokeStyle='#1d4ed8';ctx.lineWidth=1.5/view.z;ctx.fillRect(p[0]-4/view.z,p[1]-4/view.z,8/view.z,8/view.z);ctx.strokeRect(p[0]-4/view.z,p[1]-4/view.z,8/view.z,8/view.z)}}
-    // label
-    const cp=s.kind==='poly'?centroid(s.pts):s.kind==='line'?midOf(s.pts):s.pts[0];
-    if(cp){const txt=`${s.code}${s.kind==='count'?' ×'+s.pts.length:''}  ${c.warn?'⚠':fmt(c.vol,2)+'m³'}`;const fs=12/view.z;ctx.font=`600 ${fs}px IBM Plex Sans KR, sans-serif`;const w=ctx.measureText(txt).width;
-      ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(cp[0]-w/2-4/view.z,cp[1]-fs*.8-3/view.z,w+8/view.z,fs*1.2+4/view.z);ctx.fillStyle=c.warn?'#b45309':(on?'#1d4ed8':col);ctx.textAlign='center';ctx.fillText(txt,cp[0],cp[1]+fs*.15);ctx.textAlign='start'}
-  }
-  if(draft){
-    ctx.strokeStyle=draft.ocr?'#1d4ed8':draft.zone?'#0f766e':'#c2410c';ctx.fillStyle=draft.ocr?'rgba(29,78,216,.10)':draft.zone?'rgba(15,118,110,.08)':'rgba(194,65,12,.12)';ctx.lineWidth=lw;ctx.setLineDash([6/view.z,4/view.z]);
-    const pts=draft.hover?[...draft.pts,draft.hover]:draft.pts;
-    if(draft.kind==='count'){ctx.setLineDash([]);for(const p of draft.pts){ctx.beginPath();ctx.arc(p[0],p[1],7/view.z,0,Math.PI*2);ctx.fillStyle='#c2410c';ctx.fill()}}
-    else if(pts.length){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(draft.kind==='poly'||draft.kind==='rect'){ctx.closePath();ctx.fill()}ctx.stroke()}
-    ctx.setLineDash([]);
-  }
-}
 function centroid(p){let x=0,y=0;p.forEach(q=>{x+=q[0];y+=q[1]});return [x/p.length,y/p.length]}
-function midOf(p){if(p.length<2)return p[0];const tot=polyLen(p);let acc=0;for(let i=1;i<p.length;i++){const d=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(acc+d>=tot/2){const t=(tot/2-acc)/d;return [p[i-1][0]+(p[i][0]-p[i-1][0])*t,p[i-1][1]+(p[i][1]-p[i-1][1])*t]}acc+=d}return p[0]}
-
-/* ---------- 도구 ---------- */
-const HINT={select:'구획 클릭: 선택 · 꼭짓점 드래그: 수정 · Delete: 삭제 · 빈 곳 드래그: 화면 이동',rect:'드래그해서 사각 면적 구획',poly:'클릭으로 꼭짓점 추가 · 더블클릭/Enter: 완료 · Esc: 취소',line:'클릭으로 점 추가 · 더블클릭/Enter: 완료 (연속선 가능)',count:'부재 위치를 클릭해서 개수 세기 · Enter: 묶음 완료',scale:'도면에서 치수를 아는 두 점을 클릭하세요',ocr:'도면의 일람표 부분을 드래그해서 감싸면 부호·치수를 읽어요',zone:'타설 구획 영역을 한 번 드래그하세요 — 층·부재를 자동으로 인식하고, 모르는 것만 물어봐요'};
-function setTool(t){finishDraft();tool=t;$$('#toolbar [data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));setHint(hintFor(t));cv.style.cursor=t==='select'?'default':'crosshair'}
-const HINT_T={select:'구획 탭: 선택 · 두 손가락: 확대/이동 · 꼭짓점 끌기: 수정',rect:'손가락으로 끌어서 사각 구획 · 두 손가락: 확대/이동',poly:'꼭짓점을 차례로 탭 → [완료]',line:'시작점·끝점(꺾이는 점)을 탭 → [완료]',count:'부재 위치를 탭해서 개수 세기 → [완료]',scale:'치수를 아는 두 점을 탭하세요',ocr:'일람표 부분을 손가락으로 끌어 감싸세요',zone:'타설 구획 영역을 손가락으로 한 번 끌어 감싸세요'};
-function hintFor(t){return (isMobile()||isTouch?HINT_T:HINT)[t]}
-function setHint(h){$('#hintL').textContent=h}
-$$('#toolbar [data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
-
-function snap(p,e){ // shift: 수평/수직
-  if(e.shiftKey&&draft&&draft.pts.length){const q=draft.pts[draft.pts.length-1];return Math.abs(p[0]-q[0])>Math.abs(p[1]-q[1])?[p[0],q[1]]:[q[0],p[1]]}return p}
-
-let spaceDown=false, isTouch=false;
-const TOL=()=>(isTouch?20:8)/view.z;
-function onDown(e){
-  const sh=curSheet();if(!sh)return;const sp=evPt(e);const w=toW(...sp);
-  if(e.button===1||e.button===2||spaceDown){drag={m:'pan',sx:sp[0],sy:sp[1],vx:view.x,vy:view.y};return}
-  if(tool==='select'){
-    const s=S.shapes.find(x=>x.id===selId);
-    if(s&&s.kind!=='count'){const vi=s.pts.findIndex(p=>Math.hypot(p[0]-w[0],p[1]-w[1])<TOL());if(vi>=0){drag={m:'vert',s,vi};return}}
-    const hit=hitTest(w);selId=hit?hit.id:null;renderSel();renderShapeList();draw();
-    if(hit&&isMobile()){openSheet('right');const rp=$('#rightPane');rp.scrollTop=Math.max(0,$('#selPanel').offsetTop-50)}
-    if(hit&&!isTouch){drag={m:'move',s:hit,last:w,moved:false}}else drag={m:'pan',sx:sp[0],sy:sp[1],vx:view.x,vy:view.y};return}
-  if(tool==='rect'||tool==='ocr'||tool==='zone'){draft={kind:'rect',pts:[w],hover:null,ocr:tool==='ocr',zone:tool==='zone'};drag={m:'rect',a:w};return}
-  if(tool==='scale'){if(!draft)draft={kind:'line',pts:[],scale:true};draft.pts.push(w);if(draft.pts.length===2){const px=polyLen(draft.pts);draft=null;draw();
-      modal('축척 설정',`<div class="field"><label>두 점 사이 실제 거리 (mm)</label><input type="number" inputmode="decimal" id="mDist" placeholder="예: 8400"></div><p class="note">도면 픽셀 거리 ${fmt(px,1)}px</p>`,b=>{const v=+b.querySelector('#mDist').value;if(!v)return false;sh.scale=v/px;renderSheets();refreshDraw();save();toast(`축척 설정: 1px = ${fmt(sh.scale,2)}mm`);setTool('select')})}draw();return}
-  if(tool==='poly'||tool==='line'){if(!draft)draft={kind:tool,pts:[]};const p=snap(w,e);const lp=draft.pts[draft.pts.length-1];if(!lp||Math.hypot(lp[0]-p[0],lp[1]-p[1])>1/view.z)draft.pts.push(p);liveMeasure();draw();return}
-  if(tool==='count'){if(!draft)draft={kind:'count',pts:[]};draft.pts.push(w);setHint(`${draft.pts.length}개 선택됨 · [완료]로 묶음 저장`);draw();return}
-}
-function liveMeasure(){const sh=curSheet();if(!draft||!sh||!sh.scale||!draft.pts.length){$('#hintR').textContent='';return}
-  const pts=draft.hover?[...draft.pts,draft.hover]:draft.pts;$('#hintR').textContent=draft.kind==='line'||draft.scale?`길이 ${fmt(polyLen(pts)*sh.scale/1000,2)} m`:`면적 ${fmt(polyArea(pts)*(sh.scale/1000)**2,2)} m²`}
-const ptrs=new Map();let pinch=null,tap=null,multi=false;
-const TAP_TOOLS=['poly','line','count','scale'];
-cv.addEventListener('pointerdown',e=>{
-  isTouch=e.pointerType!=='mouse';try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  ptrs.set(e.pointerId,evPt(e));
-  if(ptrs.size===2){ // 두 손가락: 확대/이동
-    multi=true;tap=null;if(drag&&drag.m==='rect')draft=null;drag=null;
-    const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,c:[(a[0]+b[0])/2,(a[1]+b[1])/2],vx:view.x,vy:view.y,z:view.z};draw();return}
-  if(ptrs.size>2)return;
-  if(isTouch&&TAP_TOOLS.includes(tool)){tap={x:e.clientX,y:e.clientY,sp:evPt(e)};return}
-  onDown(e);
-});
-cv.addEventListener('dblclick',e=>{if(!isTouch&&draft&&(draft.kind==='poly'||draft.kind==='line')){finishDraft()}});
-cv.addEventListener('contextmenu',e=>e.preventDefault());
-window.addEventListener('pointermove',e=>{
-  if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,evPt(e));
-  if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1])||1;const c=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-    const z=Math.min(40,Math.max(0.02,pinch.z*d/pinch.d));view.z=z;view.x=c[0]-(pinch.c[0]-pinch.vx)*z/pinch.z;view.y=c[1]-(pinch.c[1]-pinch.vy)*z/pinch.z;draw();return}
-  if(tap){if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10){drag={m:'pan',sx:tap.sp[0],sy:tap.sp[1],vx:view.x,vy:view.y};tap=null}else return}
-  const sp=evPt(e);const w=toW(...sp);
-  if(drag){
-    if(drag.m==='pan'){view.x=drag.vx+sp[0]-drag.sx;view.y=drag.vy+sp[1]-drag.sy;draw();return}
-    if(drag.m==='vert'){drag.s.pts[drag.vi]=w;draw();return}
-    if(drag.m==='move'){const dx=w[0]-drag.last[0],dy=w[1]-drag.last[1];if(!drag.moved&&Math.hypot(dx,dy)*view.z<4)return;drag.moved=true;drag.s.pts=drag.s.pts.map(p=>[p[0]+dx,p[1]+dy]);drag.last=w;draw();return}
-    if(drag.m==='rect'){const a=drag.a;draft.pts=[a,[w[0],a[1]],w,[a[0],w[1]]];draw();return}
-  }
-  if(!isTouch&&draft&&e.target===cv&&(draft.kind==='poly'||draft.kind==='line')){draft.hover=snap(w,e);liveMeasure();draw()}
-});
-function onUp(e){
-  ptrs.delete(e.pointerId);
-  if(pinch){if(ptrs.size<2)pinch=null;if(ptrs.size===0)multi=false;return}
-  if(ptrs.size===0&&multi){multi=false;return}
-  if(tap){const t=tap;tap=null;onDown({clientX:t.x,clientY:t.y,button:0,shiftKey:false});return}
-  if(!drag)return;const d=drag;drag=null;
-  if(d.m==='rect'){if(draft&&draft.pts.length===4&&polyArea(draft.pts)*view.z*view.z>30){if(draft.ocr){const P=draft.pts;draft=null;draw();readRegion(curSheet(),Math.min(P[0][0],P[2][0]),Math.min(P[0][1],P[2][1]),Math.max(P[0][0],P[2][0]),Math.max(P[0][1],P[2][1]))}else if(draft.zone){const P=draft.pts;draft=null;draw();newZone(P)}else{draft.kind='poly';finishDraft()}}else{draft=null;draw()}}
-  if(d.m==='vert'||(d.m==='move'&&d.moved)){if(d.s.zoneAuto||!d.s.zone){const z=zoneAt(d.s);if(z){d.s.zone=z.name;d.s.zoneAuto=true}else if(d.s.zoneAuto){d.s.zone='';d.s.zoneAuto=false}}refreshDraw();save()}
-}
-window.addEventListener('pointerup',onUp);window.addEventListener('pointercancel',onUp);
-cv.addEventListener('wheel',e=>{e.preventDefault();const sp=evPt(e);const f=Math.exp(-e.deltaY*0.0015);const nz=Math.min(40,Math.max(0.02,view.z*f));view.x=sp[0]-(sp[0]-view.x)*nz/view.z;view.y=sp[1]-(sp[1]-view.y)*nz/view.z;view.z=nz;draw()},{passive:false});
-
-function finishDraft(){
-  if(!draft)return;const d=draft;draft=null;$('#hintR').textContent='';
-  if(d.scale){draw();return}
-  const kind=d.kind==='rect'?'poly':d.kind;
-  const need={poly:3,line:2,count:1}[kind];
-  if(d.pts.length>=need){const s={id:uid(),sheetId:S.activeSheet,kind,pts:d.pts,code:S.cur.code,floor:S.cur.floor,zone:S.cur.zone,mult:1,adj:0,h:S.cur.h||0,memo:''};const zz=zoneAt(s);if(zz){s.zone=zz.name;s.zoneAuto=true;if(zz.floor)s.floor=zz.floor}S.shapes.push(s);selId=s.id;refreshDraw();save();autoCode(s)}
-  else draw();
-  if(tool!=='select')setHint(hintFor(tool));
-}
-function hitTest(w){
-  const list=S.shapes.filter(x=>x.sheetId===S.activeSheet).slice().reverse();const tol=TOL();
-  for(const s of list){if(s.kind==='count'&&s.pts.some(p=>Math.hypot(p[0]-w[0],p[1]-w[1])<tol))return s}
-  for(const s of list){if(s.kind==='line'){for(let i=1;i<s.pts.length;i++)if(segD(w,s.pts[i-1],s.pts[i])<tol)return s}}
-  for(const s of list){if(s.kind==='poly'&&inPoly(w,s.pts))return s}
-  return null;
-}
 function segD(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1];const l2=dx*dx+dy*dy;let t=l2?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
 function inPoly(p,v){let c=false;for(let i=0,j=v.length-1;i<v.length;j=i++){if(((v[i][1]>p[1])!==(v[j][1]>p[1]))&&(p[0]<(v[j][0]-v[i][0])*(p[1]-v[i][1])/(v[j][1]-v[i][1])+v[i][0]))c=!c}return c}
-
-window.addEventListener('keydown',e=>{
-  if(e.target.matches('input,textarea,select'))return;if(!$('#v-draw').classList.contains('on'))return;
-  if(e.code==='Space'){spaceDown=true;e.preventDefault();return}
-  if(e.key==='PageDown'||e.key===']'){pageSheet(1);e.preventDefault();return}
-  if(e.key==='PageUp'||e.key==='['){pageSheet(-1);e.preventDefault();return}
-  if(e.key==='Enter'){finishDraft();return}
-  if(e.key==='Escape'){if(draft){draft=null;draw()}else{selId=null;renderSel();renderShapeList();draw()}return}
-  if(e.key==='Backspace'&&draft){draft.pts.pop();draw();e.preventDefault();return}
-  if((e.key==='Delete'||e.key==='Backspace')&&selId){delShape(selId);return}
-  const m={v:'select',r:'rect',p:'poly',l:'line',c:'count',s:'scale',z:'zone'}[e.key.toLowerCase()];if(m)setTool(m);if(e.key.toLowerCase()==='f')fit();
-});
-window.addEventListener('keyup',e=>{if(e.code==='Space')spaceDown=false});
-
-function delShape(id){S.shapes=S.shapes.filter(s=>s.id!==id);if(selId===id)selId=null;refreshDraw();save()}
-
-/* ---------- 오른쪽 패널 ---------- */
-function refreshDraw(){renderSel();renderShapeList();renderZones();renderSheets();renderCur();renderPager();draw()}
-/* ---------- 도면 넘기기 ---------- */
-function renderPager(){const i=S.sheets.findIndex(x=>x.id===S.activeSheet);const P=$('#pager');P.style.display=S.sheets.length>1?'flex':'none';if(i<0)return;
-  $('#pgName').textContent=`${i+1}/${S.sheets.length} · ${S.sheets[i].name}`;$('#pgName').title=S.sheets[i].name;$('#pgPrev').disabled=i<=0;$('#pgNext').disabled=i>=S.sheets.length-1}
-function pageSheet(d){const i=S.sheets.findIndex(x=>x.id===S.activeSheet);const j=i+d;if(j<0||j>=S.sheets.length){toast(d>0?'마지막 도면이에요':'첫 도면이에요');return}
-  if(draft){draft=null}const keep=tool;selectSheet(S.sheets[j].id).then(()=>{if(keep!=='scale'&&keep!=='ocr')setTool(keep)})}
-$('#pgPrev').onclick=()=>pageSheet(-1);$('#pgNext').onclick=()=>pageSheet(1);
-/* ---------- 타설 구획(드래그 영역) ---------- */
-function repPt(s){if(s.kind==='poly')return centroid(s.pts);if(s.kind==='line')return midOf(s.pts);return centroid(s.pts)}
-function zoneAt(s){const p=repPt(s);if(!p)return null;const zs=S.zones.filter(z=>z.sheetId===s.sheetId&&inPoly(p,z.pts));return zs[zs.length-1]||null}
-function applyZones(sheetId){let n=0;for(const s of S.shapes.filter(x=>x.sheetId===sheetId)){const z=zoneAt(s);
-  if(z){if(s.zone!==z.name||!s.zoneAuto){if(s.zone&&!s.zoneAuto&&s.zone!==z.name&&s._keep)continue;s.zone=z.name;s.zoneAuto=true;n++}}
-  else if(s.zoneAuto){s.zone='';s.zoneAuto=false;n++}}return n}
-function nextZoneName(){const used=new Set(S.zones.map(z=>z.name));const last=S.zones.length?S.zones[S.zones.length-1].name:'';const m=last.match(/^(\D*)(\d+)(.*)$/);
-  if(m){let i=+m[2]+1;while(used.has(m[1]+i+m[3]))i++;return m[1]+i+m[3]}let i=1;while(used.has(i+'구획'))i++;return i+'구획'}
-/* 도면 제목·글자에서 층 찾기 (예: '지하1층 구조평면도', 'B1F', '3F PLAN') */
-function floorFromText(str){str=String(str||'').toUpperCase().replace(/\s+/g,'');let m;
-  if(m=str.match(/지하(\d+)층/))return 'B'+m[1]+'F';if(m=str.match(/(?:^|[^A-Z0-9])B(\d{1,2})F?(?:층|FL|[^0-9A-Z]|$)/))return 'B'+m[1]+'F';
-  if(/지붕층|ROOF|(?:^|[^A-Z])RF(?:[^A-Z]|$)/.test(str))return 'RF';if(m=str.match(/옥탑(\d*)층|PH(\d*)F?/))return 'PH'+(m[1]||m[2]||'1')+'F';
-  if(m=str.match(/(?:^|[^0-9A-Z~-])(\d{1,2})(?:층|F(?:L|LOOR)?)(?:[^0-9A-Z]|$)/))return m[1]+'F';return null}
-function guessFloor(sh){const c=new Map();const add=(f,w)=>{if(f)c.set(f,(c.get(f)||0)+w)};
-  add(floorFromText(sh.name),5);
-  for(const t of (DXFTXT[sh.id]||[])){const x=String(t.s);if(/평면|PLAN|층\s*구조|FLOOR/i.test(x))add(floorFromText(x),3)}
-  const r=[...c.entries()].sort((a,b)=>b[1]-a[1]);if(!r.length)return {f:null,sure:false};
-  return {f:r[0][0],sure:r.length===1||r[0][1]>=2*r[1][1]}}
-function floorName(f){const hit=S.floors.find(x=>normF(x.name)===normF(f));if(hit)return hit.name;
-  S.floors.push({name:f,h:/^B/.test(f)?4500:3600});S.floors.sort((a,b)=>(fRank(a.name)??0)-(fRank(b.name)??0));return f}
-/* 타설 구획: 드래그 → 이름·층·부재 자동 인식, 모르는 것만 묻기 */
-async function newZone(P){const sh=curSheet();if(!sh)return;
-  const g=guessFloor(sh);const z={id:uid(),sheetId:sh.id,name:nextZoneName(),pts:P,floor:g.f?floorName(g.f):S.cur.floor,codes:[]};
-  S.zones.push(z);applyZones(sh.id);S.cur.zone=z.name;S.cur.floor=z.floor;refreshDraw();save();askTakeoff(z,true)}
-const TK_TYPES=['기둥','벽체','슬래브','보'];
-function askTakeoff(z,isNew){const last=S.set.tkTypes||['벽체','슬래브'];
-  modal(`${z.name} · 무엇을 뽑을까요?`,`<style>.tk{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}.tk label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px;font-weight:600}.tk input{width:auto;transform:scale(1.2)}</style>
-   <div class="tk">${TK_TYPES.map(t=>`<label><input type="checkbox" data-tk="${t}" ${last.includes(t)?'checked':''}><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${TCOLOR[t]}"></span>${t}</label>`).join('')}</div>
-   <div class="row2"><div class="field"><label>구획 이름</label><input id="tkName" value="${esc(z.name)}"></div><div class="field"><label>층</label><select id="tkFloor">${floorOpts(z.floor)}</select></div></div>
-   <div class="field"><label>벽체·기둥 타설 높이 (mm) <span class="note">비우면 층고 ${floorH(z.floor)||''}</span></label><input id="tkH" type="number" inputmode="numeric" value="${z.h||S.cur.h||''}" placeholder="층고 사용"></div>
-   <p class="note">고른 부재를 구획 안에서 자동으로 찾아 물량을 넣어요. 기둥은 부호 위치로 개수를, 벽체·보는 도면 선(CAD 도면)에서 길이를, 슬래브는 구획 면적 × 두께로 계산해요. 모르는 것만 따로 물어볼게요.</p>`,
-   b=>{const types=[...b.querySelectorAll('[data-tk]:checked')].map(i=>i.dataset.tk);const nm=b.querySelector('#tkName').value.trim();
-     if(nm&&nm!==z.name){S.shapes.forEach(x=>{if(x.sheetId===z.sheetId&&x.zone===z.name)x.zone=nm});z.name=nm;S.cur.zone=nm}
-     z.floor=b.querySelector('#tkFloor').value;S.cur.floor=z.floor;z.h=+b.querySelector('#tkH').value||0;S.set.tkTypes=types;save();if(types.length)setTimeout(()=>takeoff(z,types),50);else{refreshDraw()}});
-  $('#mOk').textContent='뽑기'}
-/* CAD 선을 구획 안으로 잘라서 px 선분으로 */
-async function zoneSegs(z){const sh=S.sheets.find(x=>x.id===z.sheetId);const F=sh&&FILES[sh.fileId];if(!F||(F.kind!=='dxf'&&F.kind!=='dwg')||!CADT[sh.id])return null;
-  const out=await cadOut(sh.fileId,F);const {x0,y1,k}=CADT[sh.id];const T=p=>[(p[0]-x0)*k,(y1-p[1])*k];
-  const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);const bx0=Math.min(...xs),bx1=Math.max(...xs),by0=Math.min(...ys),by1=Math.max(...ys);
-  const clip=(a,b)=>{let t0=0,t1=1;const dx=b[0]-a[0],dy=b[1]-a[1];for(const [pp,q] of [[-dx,a[0]-bx0],[dx,bx1-a[0]],[-dy,a[1]-by0],[dy,by1-a[1]]]){if(pp===0){if(q<0)return null}else{const r=q/pp;if(pp<0){if(r>t1)return null;if(r>t0)t0=r}else{if(r<t0)return null;if(r<t1)t1=r}}}return [[a[0]+t0*dx,a[1]+t0*dy],[a[0]+t1*dx,a[1]+t1*dy]]};
-  const segs=[];for(const o of out){if(o.k!=='l')continue;for(let i=1;i<o.p.length;i++){const c=clip(T(o.p[i-1]),T(o.p[i]));if(c&&Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])>0.5)segs.push(c)}}
-  return segs}
-/* 평행선 쌍 찾기: 간격이 두께(벽)·폭(보)과 같은 두 선 → 중심선 */
-function pairLines(segs,mmpx,targets){const minL=150/mmpx;
-  let L=segs.map(([a,b])=>{let th=Math.atan2(b[1]-a[1],b[0]-a[0]);if(th<0)th+=Math.PI;if(th>=Math.PI-1e-9)th-=Math.PI;const c=Math.cos(th),s_=Math.sin(th);const r=-a[0]*s_+a[1]*c;let t0=a[0]*c+a[1]*s_,t1=b[0]*c+b[1]*s_;if(t0>t1)[t0,t1]=[t1,t0];return {th,r,t0,t1}});
-  // 같은 직선 위 조각(점선 등) 합치기
-  L.sort((p,q)=>p.th-q.th||p.r-q.r||p.t0-q.t0);const M=[];const atol=0.006,rtol=4/mmpx,gap=400/mmpx;
-  for(const l of L){const m=M.find(m=>Math.abs(m.th-l.th)<atol&&Math.abs(m.r-l.r)<rtol&&l.t0<=m.t1+gap&&l.t1>=m.t0-gap);if(m){m.t0=Math.min(m.t0,l.t0);m.t1=Math.max(m.t1,l.t1)}else M.push({...l})}
-  const lines=M.filter(m=>m.t1-m.t0>minL);const pairs=[];
-  for(let i=0;i<lines.length;i++)for(let j=i+1;j<lines.length;j++){const a=lines[i],b=lines[j];let dth=Math.abs(a.th-b.th);dth=Math.min(dth,Math.PI-dth);if(dth>atol)continue;
-    let rb=b.r;if(Math.abs(a.th-b.th)>Math.PI/2)rb=-rb;const d=Math.abs(a.r-rb)*mmpx;
-    const tg=targets.find(t=>Math.abs(d-t.w)<=Math.max(10,t.w*0.04));if(!tg)continue;const o0=Math.max(a.t0,b.t0),o1=Math.min(a.t1,b.t1);if((o1-o0)*mmpx<Math.max(1000,d*2))continue;pairs.push({a,b,i,j,d,tg,o0,o1,rm:(a.r+rb)/2,len:o1-o0})}
-  pairs.sort((p,q)=>q.len-p.len);const used=new Map();const res=[];
-  const useOf=(id,o0,o1)=>(used.get(id)||[]).reduce((s,[u0,u1])=>s+Math.max(0,Math.min(o1,u1)-Math.max(o0,u0)),0);
-  for(const p of pairs){const ov=Math.max(useOf(p.i,p.o0,p.o1),useOf(p.j,p.o0,p.o1));if(ov>(p.o1-p.o0)*0.3)continue;
-    for(const id of [p.i,p.j])(used.get(id)||used.set(id,[]).get(id)).push([p.o0,p.o1]);
-    const c=Math.cos(p.a.th),s_=Math.sin(p.a.th);const P=t=>[t*c-p.rm*s_,t*s_+p.rm*c];res.push({pts:[P(p.o0),P(p.o1)],tg:p.tg,w:p.d,len:p.len*mmpx})}
-  return res}
-/* 부호 근처에서 크기가 B×H인 기둥 단면(사각형) 중심 찾기 */
-function snapCol(segs,p,B,H){const R=Math.max(B,H)*3;const near=segs.filter(([a,b])=>Math.hypot((a[0]+b[0])/2-p[0],(a[1]+b[1])/2-p[1])<R);let best=null;
-  const len=([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1]);const mid=([a,b])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
-  for(const [w,o] of [[B,H],[H,B]]){const es=near.filter(e=>Math.abs(len(e)-w)<w*0.06);
-    for(let i=0;i<es.length;i++)for(let j=i+1;j<es.length;j++){const m1=mid(es[i]),m2=mid(es[j]);const d=Math.hypot(m1[0]-m2[0],m1[1]-m2[1]);if(Math.abs(d-o)>o*0.06)continue;
-      const v1=[es[i][1][0]-es[i][0][0],es[i][1][1]-es[i][0][1]],v2=[es[j][1][0]-es[j][0][0],es[j][1][1]-es[j][0][1]];if(Math.abs(v1[0]*v2[1]-v1[1]*v2[0])>0.05*w*w)continue;
-      const c=[(m1[0]+m2[0])/2,(m1[1]+m2[1])/2];const dd=Math.hypot(c[0]-p[0],c[1]-p[1]);if(!best||dd<best.dd)best={c,dd}}}
-  return best&&best.dd<R?best.c:null}
-async function takeoff(z,types){const sh=S.sheets.find(x=>x.id===z.sheetId);if(!sh)return;const mmpx=sh.scale||1;
-  let toks=null;try{busy('구획 안 부재 찾는 중…');toks=await sheetTokens(sh)}catch(e){logErr('부재 찾기',e)}finally{busy(null)}
-  const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);const inZ=p=>p[0]>=Math.min(...xs)&&p[0]<=Math.max(...xs)&&p[1]>=Math.min(...ys)&&p[1]<=Math.max(...ys);
-  const zt=(toks||[]).filter(t=>inZ(tc(t)));const hits=matchCodes(zt,z.floor);const L=libFor(z.floor);
-  // 다시 뽑으면 이전 자동 결과 지우기
-  S.shapes=S.shapes.filter(x=>!(x.sheetId===z.sheetId&&x.zone===z.name&&x.auto&&types.includes((libOf(x.code)||{}).type)));
-  const base={sheetId:z.sheetId,floor:z.floor,zone:z.name,zoneAuto:true,mult:1,adj:0,h:z.h||0,auto:true};const rep=[],todo=[],after=[];let segs=null;
-  const getSegs=async()=>{if(segs===null){try{busy('도면 선 분석 중…');segs=await zoneSegs(z)||false}finally{busy(null)}}return segs};
-  for(const typ of types){
-    const th=hits.filter(h=>h.l.type===typ);
-    if(typ==='기둥'){const groups=new Map();for(const h of th){const uniq=hits.filter(x=>x.word===h.word).length===1;if(!uniq)continue;groups.set(h.l.code,h.pts)}
-      const sg0=groups.size?await getSegs():null;
-      for(const [code,pts] of groups){const l=libOf(code);let moved=0;const P=sg0&&l&&l.B?pts.map(p=>{const c=snapCol(sg0,p,(+l.B)/mmpx,(+l.H||+l.B)/mmpx);if(c)moved++;return c||p}):pts;
-        S.shapes.push({...base,id:uid(),kind:'count',pts:P,code,memo:moved?'자동: 기둥 단면 위치':'자동: 부호 위치'})}
-      const n=[...groups.values()].reduce((a,p)=>a+p.length,0);if(n)rep.push(`기둥 ${n}개`);else todo.push('기둥: 부호를 못 찾음 → [개수]로 찍어주세요')}
-    if(typ==='슬래브'){const s={...base,id:uid(),kind:'poly',pts:z.pts.map(p=>[...p]),code:(th[0]&&th[0].l.code)||S.cur.code,memo:'자동: 구획 면적'};S.shapes.push(s);
-      const words=new Set(th.map(h=>h.word));if(th.length===1){rep.push(`슬래브 ${th[0].l.code}`)}else{after.push(()=>askCode(s,th,th.length?'구획 안에 슬래브 부호가 여러 개예요. 구획 전체에 쓸 것을 고르세요 (다르면 나중에 [사각 구획]으로 나눠 그리세요).':'구획 안에서 슬래브 부호를 못 찾았어요.'));rep.push('슬래브(부호 확인)')}}
-    if(typ==='벽체'||typ==='보'){const sg=await getSegs();
-      if(!sg){todo.push(`${typ}: CAD 도면(DWG·DXF)에서만 자동으로 길이를 재요 → [길이]로 그려주세요`);continue}
-      let cand=th.map(h=>h.l);if(!cand.length&&typ==='벽체')cand=L.filter(l=>l.type==='벽체');if(!cand.length){todo.push(`${typ}: 구획 안에서 ${typ} 부호를 못 찾음`);continue}
-      const tw=[...new Set(cand.map(l=>typ==='벽체'?(+l.T||+l.B):(+l.B)).filter(Boolean))].map(w=>({w,ls:cand.filter(l=>(typ==='벽체'?(+l.T||+l.B):+l.B)===w)}));
-      const res=pairLines(sg,mmpx,tw);let tot=0,cnt=0;const unsure=new Set();
-      for(const r of res){let ls=r.tg.ls;let code=ls[0].code;if(ls.length>1){const mid=[(r.pts[0][0]+r.pts[1][0])/2,(r.pts[0][1]+r.pts[1][1])/2];let best=null;
-          for(const h of th.filter(h=>ls.includes(h.l)))for(const p of h.pts){const d=Math.hypot(p[0]-mid[0],p[1]-mid[1]);if(!best||d<best.d)best={d,code:h.l.code}}if(best)code=best.code;else unsure.add(ls.map(l=>l.code).join('/'))}
-        S.shapes.push({...base,id:uid(),kind:'line',pts:r.pts,code,memo:`자동: 평행선 간격 ${Math.round(r.w)}mm`});tot+=r.len;cnt++}
-      if(cnt)rep.push(`${typ} ${cnt}구간 ${fmt(tot/1000,1)}m`);else todo.push(`${typ}: 두께가 맞는 평행선을 못 찾음 → [길이]로 그려주세요`);
-      if(unsure.size)todo.push(`${typ}: 두께가 같은 부호(${[...unsure].join(', ')}) 구분 확인`)}}
-  z.codes=[...new Set([...(z.codes||[]),...S.shapes.filter(x=>x.zone===z.name&&x.sheetId===z.sheetId).map(x=>x.code)])];
-  refreshDraw();save();
-  const vol=S.shapes.filter(x=>x.sheetId===z.sheetId&&x.zone===z.name).reduce((a,x)=>a+calc(x).vol,0);
-  if(todo.length){modal(`${z.name} 결과`,`<p><b>${esc(rep.join(' · ')||'자동으로 찾은 것 없음')}</b> — 합계 ${fmt(vol,2)} m³</p><p class="note">직접 해주셔야 할 것:</p><ul style="margin:4px 0 0 18px;font-size:13px">${todo.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><p class="note">자동으로 그린 선·점은 도면에서 눌러 고치거나 지울 수 있어요.</p>`,()=>{if(after.length)setTimeout(after[0],80)});$('#mCancel').style.display='none';$('#mOk').textContent='확인'}
-  else{toast(`${z.name}: ${rep.join(' · ')} · 합계 ${fmt(vol,2)} m³`);if(after.length)after[0]()}}
-async function autoZone(z,opt={}){
-  let toks=null;try{busy('구획 안의 부재 찾는 중…');toks=await zoneTokens(z)}catch(e){logErr('구획 부재 찾기',e)}finally{busy(null)}
-  if(toks===null&&opt.ocr){try{toks=await zoneOCR(z)}catch(e){toast(errMsg(e));toks=[]}}
-  const hits=toks?matchCodes(toks,z.floor):[];
-  // 같은 글자에 일람표 항목이 여러 개면(두께별 벽, 층 구간 겹침) 질문
-  const byWord=new Map();for(const h of hits){const k=h.word;(byWord.get(k)||byWord.set(k,[]).get(k)).push(h)}
-  const sure=[],ask=[];for(const [w,hs] of byWord){if(hs.length===1)sure.push(hs[0]);else ask.push({w,hs})}
-  // 일람표에 없는 부호처럼 보이는 글자
-  const prefixes=new Set(S.lib.map(l=>(codeBase(l.code).match(/^[A-Z]+/)||[''])[0]).filter(Boolean));
-  const unknown=new Map();if(toks)for(const t of toks)for(const w of (String(t.s).toUpperCase().match(/[A-Z]{1,4}\d{1,4}[A-Z]{0,2}/g)||[])){const pf=w.match(/^[A-Z]+/)[0];if(!prefixes.has(pf)||byWord.has(w)||hits.some(h=>h.word===w))continue;unknown.set(w,(unknown.get(w)||0)+1)}
-  const apply=(chosen,newItems)=>{for(const it of newItems){S.lib.push(it);chosen.push({l:it,n:0,pts:[]})}
-    z.codes=[...new Set([...(z.codes||[]),...chosen.map(h=>h.l.code)])];let made=0;
-    for(const h of chosen){if(h.l.type!=='기둥'||!h.pts.length)continue;if(S.shapes.some(s=>s.sheetId===z.sheetId&&s.zone===z.name&&s.kind==='count'&&s.code===h.l.code))continue;
-      S.shapes.push({id:uid(),sheetId:z.sheetId,kind:'count',pts:h.pts,code:h.l.code,floor:z.floor,zone:z.name,zoneAuto:true,mult:1,adj:0,h:0,memo:'자동 인식'});made+=h.pts.length}
-    S.cur.zone=z.name;S.cur.floor=z.floor;if(z.codes.length&&!z.codes.includes(S.cur.code)){const nc=z.codes.find(c=>{const l=libOf(c);return l&&l.type!=='기둥'})||z.codes[0];S.cur.code=nc}
-    refreshDraw();save();
-    toast(`${z.name} (${z.floor}) · 부재 ${z.codes.length}개 인식${made?` · 기둥 ${made}개 자동 입력`:''}${z.codes.length?'':' — [부재]로 직접 추가하세요'}`)};
-  const needOCR=toks===null&&!opt.ocr;
-  if(!ask.length&&!unknown.size&&!opt.floorUnsure&&!needOCR){apply(sure,[]);return}
-  // ---- 모르는 것만 묻기
-  const qs=[];
-  if(opt.floorUnsure)qs.push(`<div class="field"><label>이 구획은 몇 층인가요? <span class="note">(도면 제목에서 층을 확실히 찾지 못했어요)</span></label><select id="qFloor">${floorOpts(z.floor)}</select></div>`);
-  if(needOCR)qs.push(`<div class="field"><label>사진 도면이라 글자를 바로 읽을 수 없어요. 글자 인식으로 부재를 찾을까요?</label><label class="zm"><input type="checkbox" id="qOcr" checked> 글자 인식 실행 (몇 초 걸려요)</label></div>`);
-  ask.forEach((a,i)=>qs.push(`<div class="field"><label>도면의 <b>${esc(a.w)}</b> (${a.hs[0].n}곳)는 일람표에서 어느 것인가요? <span class="note">여러 개 골라도 돼요</span></label>${a.hs.map((h,k)=>`<label class="zm"><input type="checkbox" data-ask="${i}" data-k="${k}" ${k===0?'checked':''}><span class="sw" style="background:${TCOLOR[h.l.type]}"></span><b>${esc(h.l.code)}</b><span class="note">${esc(h.l.type)} · ${esc(dimStr(h.l))}</span></label>`).join('')}</div>`));
-  if(unknown.size)qs.push(`<div class="field"><label>도면에 있지만 일람표에 없는 부호예요. 쓸 것만 크기를 넣어 추가하세요 <span class="note">(비워두면 무시)</span></label>${[...unknown].slice(0,12).map(([w,n])=>`<div class="zm" data-unk="${esc(w)}"><b style="min-width:56px">${esc(w)}</b><span class="note">${n}곳</span><select data-f="type" style="width:auto">${TYPES.map(t=>`<option ${t===codeType(w)?'selected':''}>${t}</option>`).join('')}</select><input data-f="B" type="number" placeholder="B" style="width:64px"><input data-f="H" type="number" placeholder="H" style="width:64px"><input data-f="T" type="number" placeholder="T" style="width:64px"></div>`).join('')}</div>`);
-  modal(`${z.name} · 확인이 필요해요`,`<style>.zm{display:flex;align-items:center;gap:6px;padding:5px 2px;font-size:13px;flex-wrap:wrap}.zm .sw{width:10px;height:10px;border-radius:2px}.zm input[type=checkbox]{width:auto}</style>
-    <p class="note">${sure.length?`자동으로 찾은 부재 ${sure.length}개(${esc(sure.map(h=>h.l.code).slice(0,8).join(', '))}${sure.length>8?' …':''})는 바로 넣을게요. `:''}아래만 알려주세요.</p>
-    <div style="max-height:56vh;overflow:auto">${qs.join('<hr style="border:0;border-top:1px solid var(--line);margin:6px 0">')}</div>`,
-    b=>{const qf=b.querySelector('#qFloor');const floorChanged=qf&&qf.value!==z.floor;if(qf){z.floor=qf.value;S.shapes.forEach(s=>{if(s.sheetId===z.sheetId&&s.zone===z.name&&s.zoneAuto)s.floor=z.floor})}
-      const qo=b.querySelector('#qOcr');
-      if(floorChanged||(qo&&qo.checked)){setTimeout(()=>autoZone(z,{ocr:!!(qo&&qo.checked)}),50);return}
-      const chosen=[...sure];b.querySelectorAll('input[data-ask]:checked').forEach(i=>chosen.push(ask[+i.dataset.ask].hs[+i.dataset.k]));
-      const items=[];b.querySelectorAll('[data-unk]').forEach(r=>{const v=f=>+r.querySelector(`[data-f="${f}"]`).value||0;const B=v('B'),H=v('H'),T=v('T');if(!B&&!H&&!T)return;const code=r.dataset.unk;if(S.lib.some(l=>l.code===code))return;items.push({code,type:r.querySelector('[data-f="type"]').value,B,H,T,note:'구획 인식 중 추가'})});
-      apply(chosen,items)});
-  $('#mCancel').onclick=()=>{$('#modal').classList.remove('on');apply(sure,[])};
-}
-async function zoneOCR(z){const bg=BG[z.sheetId];const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);const x0=Math.max(0,Math.min(...xs)),y0=Math.max(0,Math.min(...ys)),x1=Math.min(bg.width,Math.max(...xs)),y1=Math.min(bg.height,Math.max(...ys));
-  const sc=prepForOCR(bg,x0,y0,x1-x0,y1-y0);const f=sc.width/(x1-x0);busy('글자 인식 중…');try{return (await ocrTokens(sc)).map(t=>({...t,x:x0+t.x/f,y:y0+t.y/f,w:t.w/f,h:t.h/f}))}finally{busy(null)}}
-/* ---------- 벽체·기둥 차수(1차·2차…) 나누기 ---------- */
-function liftSplit(s){if(!s)return;const H=+s.h||floorH(s.floor)||0;
-  const row=(i,v)=>`<div class="zm" style="display:flex;gap:8px;align-items:center;padding:4px 0"><b style="min-width:36px">${i}차</b><input type="number" inputmode="numeric" data-lift value="${v||''}" placeholder="높이 mm" style="flex:1"></div>`;
-  modal('차수 나누기',`<p class="note">${esc(s.code)} · ${esc(s.floor)} · 현재 높이 ${H||'?'}mm. 차수별 타설 높이를 넣으세요. 각 차수가 따로 구획으로 잡혀 집계에서 나눠 보여요.</p>
-    <div id="liftRows">${row(1,'')}${row(2,'')}</div><div class="bar" style="gap:6px;margin-top:6px"><button class="btn sm" id="liftAdd">+ 차수 추가</button><span class="note" id="liftSum"></span></div>
-    <div class="field" style="margin-top:8px"><label><input type="checkbox" id="liftAll" style="width:auto"> 같은 층·같은 타설 구획의 벽체·기둥 모두 나누기</label></div>`,
-    b=>{const hs=[...b.querySelectorAll('[data-lift]')].map(i=>+i.value||0).filter(Boolean);if(!hs.length)return false;
-      const all=b.querySelector('#liftAll').checked;const tg=all?S.shapes.filter(x=>x.sheetId===s.sheetId&&x.floor===s.floor&&(x.zone||'')===(s.zone||'')&&['벽체','기둥'].includes((libOf(x.code)||{}).type)):[s];
-      for(const x of tg){const base=(x.zone||'').replace(/\s*\d+차$/,'');const i=S.shapes.indexOf(x);const ns=hs.map((h,k)=>({...x,id:k?uid():x.id,h,zone:`${base?base+' ':''}${k+1}차`,zoneAuto:false}));S.shapes.splice(i,1,...ns)}
-      refreshDraw();save();toast(`${tg.length}개 구획을 ${hs.length}차로 나눴어요 (${hs.join(' / ')}mm)`)});
-  const upd=()=>{const v=[...$('#mBody').querySelectorAll('[data-lift]')].map(i=>+i.value||0);const sum=v.reduce((a,b)=>a+b,0);$('#liftSum').textContent=sum?`합계 ${sum}mm${H?` (현재 높이 ${H} 대비 ${sum-H>=0?'+':''}${sum-H})`:''}`:''};
-  $('#mBody').addEventListener('input',e=>{if(!e.target.matches('[data-lift]'))return;const ins=[...$('#mBody').querySelectorAll('[data-lift]')];if(H&&ins.length===2&&e.target===ins[0]&&+ins[0].value<H)ins[1].value=H-(+ins[0].value);upd()});
-  $('#liftAdd').onclick=()=>{const d=document.createElement('div');d.innerHTML=row($('#mBody').querySelectorAll('[data-lift]').length+1,'');$('#liftRows').appendChild(d.firstElementChild)}}
-/* ---------- 그린 구획의 부호 자동 인식 ---------- */
-const PTXT={};
-async function sheetTokens(sh){const F=FILES[sh.fileId];if(!F)return null;if(F.kind==='dxf'||F.kind==='dwg')return DXFTXT[sh.id]||[];
-  if(F.kind==='pdf'&&typeof pdfjsLib!=='undefined'){if(!PTXT[sh.id])PTXT[sh.id]=await pdfTokens(F,sh.page,sh.pdfScale||1);return PTXT[sh.id]}return null}
-const KIND_TYPES={poly:['슬래브','기초','계단','기타','벽체','기둥','보'],line:['보','벽체','기타'],count:['기둥','기초','기타']};
-const tc=t=>[t.x+t.w/2,t.y+t.h/2];
-async function autoCode(s){const sh=S.sheets.find(x=>x.id===s.sheetId);if(!sh)return;let toks=null;try{toks=await sheetTokens(sh)}catch(e){logErr('부호 인식',e)}
-  const okT=KIND_TYPES[s.kind];const cur=libOf(s.code);const curOk=cur&&okT.includes(cur.type);
-  if(!toks||!toks.length){if(!curOk)askCode(s,[],'사진 도면은 부호를 자동으로 읽지 못해요.');return}
-  const mm=sh.scale||1;const filt=h=>okT.includes(h.l.type);
-  if(s.kind==='count'){const tol=Math.max(30/view.z,1500/mm);const near=toks.filter(t=>s.pts.some(p=>{const c=tc(t);return Math.hypot(c[0]-p[0],c[1]-p[1])<tol*1.5}));
-    const groups=new Map(),none=[];
-    for(const p of s.pts){let best=null;for(const t of near){const c=tc(t);const d=Math.hypot(c[0]-p[0],c[1]-p[1]);if(d>tol)continue;const hs=matchCodes([t],s.floor).filter(filt);if(hs.length===1&&(!best||d<best.d))best={d,code:hs[0].l.code}}
-      if(best)(groups.get(best.code)||groups.set(best.code,[]).get(best.code)).push(p);else none.push(p)}
-    if(!groups.size){if(!curOk)askCode(s,[],'기둥 옆에서 부호 글자를 찾지 못했어요.');return}
-    const codes=[...groups.keys()];const keepCur=none.length&&curOk;
-    s.code=codes[0];s.pts=groups.get(codes[0]).concat(keepCur?[]:none);
-    for(const c of codes.slice(1))S.shapes.push({...s,id:uid(),code:c,pts:groups.get(c)});
-    if(keepCur)S.shapes.push({...s,id:uid(),code:cur.code,pts:none});
-    S.cur.code=codes[0];refreshDraw();save();toast(`기둥 부호 자동 인식: ${codes.map(c=>`${c} ${groups.get(c).length}개`).join(', ')}${none.length?` · 부호 못 찾은 ${none.length}개는 ${keepCur?cur.code:codes[0]}로`:''}`);return}
-  let sel;if(s.kind==='poly')sel=toks.filter(t=>inPoly(tc(t),s.pts));
-  else{const tol=Math.max(25/view.z,900/mm);sel=toks.filter(t=>{const c=tc(t);for(let i=1;i<s.pts.length;i++)if(segD(c,s.pts[i-1],s.pts[i])<tol)return true;return false})}
-  const hits=matchCodes(sel,s.floor).filter(filt);
-  if(!hits.length){const unk=unknownWords(sel);if(unk.length&&!(s.kind==='poly'&&cur&&['벽체','보','기둥'].includes(cur.type)&&false)){askCode(s,[],`'${unk[0]}' 부호가 일람표에 없어요.`,unk[0]);return}}
-  const byW=new Map();for(const h of hits)(byW.get(h.word)||byW.set(h.word,[]).get(h.word)).push(h);
-  const pr=t=>s.kind==='poly'?['슬래브','기초','계단','벽체','보','기둥','기타'].indexOf(t):0;const cands=[...byW.values()].sort((a,b)=>pr(a[0].l.type)-pr(b[0].l.type)||b[0].n-a[0].n);
-  if(cands.length===1&&cands[0].length===1){const h=cands[0][0],l=h.l;if(s.kind==='poly'){await applyPoly(s,l,h);return}if(s.code!==l.code){s.code=l.code;S.cur.code=l.code;refreshDraw();save();toast(`부호 자동 인식: ${l.code} (${l.type} ${dimStr(l)})`)}return}
-  if(!cands.length){if(s.kind==='poly'&&cur&&['벽체','보','기둥'].includes(cur.type)){await applyPoly(s,cur,null);return}if(!curOk)askCode(s,[],`구획 안에서 ${okT.slice(0,2).join('·')} 부호를 찾지 못했어요.`);return}
-  askCode(s,cands.flat(),cands.length>1?'구획 안에 부호가 여러 개 있어요.':'같은 부호에 일람표 항목이 여러 개예요.')}
-function askCode(s,hs,why,unk){const okT=KIND_TYPES[s.kind];const L=libFor(s.floor).filter(l=>okT.includes(l.type));
-  const opts=hs.map((h,i)=>`<label class="zm"><input type="radio" name="qc" value="${esc(h.l.code)}" ${i===0?'checked':''}><span class="sw" style="background:${TCOLOR[h.l.type]}"></span><b>${esc(h.l.code)}</b><span class="note">${esc(h.l.type)} · ${esc(dimStr(h.l))} · 도면 ${h.n}곳</span></label>`).join('');
-  modal('이 구획의 부재는?',`<style>.zm{display:flex;align-items:center;gap:6px;padding:6px 2px;font-size:14px;flex-wrap:wrap;border-bottom:1px solid var(--line)}.zm .sw{width:10px;height:10px;border-radius:2px}.zm input{width:auto}</style>
-    <p class="note">${esc(why)} ${s.kind==='poly'?'면적 구획은 슬래브·기초 두께로 계산해요.':s.kind==='line'?'길이 구획은 보·벽체로 계산해요.':'개수 구획은 기둥으로 계산해요.'}</p>${opts}
-    ${unk?`<div class="field" style="margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px"><label><b>${esc(unk)}</b>을(를) 일람표에 추가 <span class="note">(도면 일람표 값을 넣어주세요)</span></label><div class="zm" style="border:0"><select id="uT" style="width:auto">${TYPES.map(t=>`<option ${t===codeType(unk)?'selected':''}>${t}</option>`).join('')}</select><input id="uB" type="number" placeholder="B" style="width:70px"><input id="uH" type="number" placeholder="H" style="width:70px"><input id="uTk" type="number" placeholder="두께 T" style="width:80px"></div><p class="note">벽체·슬래브는 두께(T), 기둥·보는 B·H를 넣으세요.</p></div>`:''}
-    <div class="field" style="margin-top:8px"><label>${hs.length?'목록에 없으면 직접 고르기':unk?'또는 일람표에서 고르기':'일람표에서 고르기'}</label><select id="qcSel"><option value="">${hs.length?'(위에서 고름)':'선택…'}</option>${L.map(l=>`<option value="${esc(l.code)}" ${!hs.length&&!unk&&l.code===s.code?'selected':''}>${esc(l.code)} · ${esc(l.type)} · ${esc(dimStr(l))}</option>`).join('')}</select></div>`,
-    b=>{let v='';
-      if(unk){const g=id=>+(b.querySelector(id)||{}).value||0;const B=g('#uB'),H=g('#uH'),T=g('#uTk');if(B||H||T){const it={code:unk,type:b.querySelector('#uT').value,B,H,T,note:'구획에서 추가'};S.lib.push(it);v=unk;renderLib()}}
-      if(!v)v=b.querySelector('#qcSel').value||(b.querySelector('input[name=qc]:checked')||{}).value;
-      if(!v)return false;const l=libOf(v);if(s.kind==='poly'&&l){const h=hs.find(x=>x.l.code===v);setTimeout(()=>applyPoly(s,l,h),30);return}s.code=v;S.cur.code=v;refreshDraw();save()})}
-function unknownWords(toks){const pf=new Set(['C','G','B','W','S','CW','BW','DW','SW','RW','TG','SG','SB','DS','WG','CG','F','MF','SC','SRC','TC','RG','GB']);S.lib.forEach(l=>{const m=codeBase(l.code).match(/^[A-Z]+/);if(m)pf.add(m[0])});
-  const c=new Map();for(const t of toks)for(const w of (String(t.s).toUpperCase().match(/\b[A-Z]{1,4}\d{1,4}[A-Z]{0,2}\b/g)||[])){const p=w.match(/^[A-Z]+/)[0];if(pf.has(p)&&!libOf(w))c.set(w,(c.get(w)||0)+1)}
-  return [...c.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0])}
-/* 사각·다각 구획 안의 부재가 벽체·보·기둥이면 그에 맞게 바꿔서 계산 */
-async function applyPoly(s,l,h){const sh=S.sheets.find(x=>x.id===s.sheetId);const mmpx=(sh&&sh.scale)||1;const idx=S.shapes.indexOf(s);S.cur.code=l.code;
-  if(l.type==='벽체'||l.type==='보'){const w=l.type==='벽체'?(+l.T||+l.B):(+l.B);let res=[];if(w){let sg=null;try{sg=await zoneSegs(s)}catch(_){}
-      if(sg)res=pairLines(sg.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],s.pts)),mmpx,[{w,ls:[l]}])}
-    let pieces=res.map(r=>({pts:r.pts,memo:`자동: 평행선 간격 ${Math.round(r.w)}mm`}));
-    if(!pieces.length){let best=null;for(let i=0;i<s.pts.length;i++){const a=s.pts[i],b=s.pts[(i+1)%s.pts.length];const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!best||d>best.d)best={a,b,d}}
-      const c=centroid(s.pts);const ux=(best.b[0]-best.a[0])/best.d,uy=(best.b[1]-best.a[1])/best.d;const half=best.d/2;pieces=[{pts:[[c[0]-ux*half,c[1]-uy*half],[c[0]+ux*half,c[1]+uy*half]],memo:'구획의 긴 변 길이'}]}
-    const ns=pieces.map(p=>({...s,id:uid(),kind:'line',pts:p.pts,code:l.code,memo:p.memo}));S.shapes.splice(idx,1,...ns);selId=ns[0].id;
-    const len=ns.reduce((a,x)=>a+calc(x).g.q,0);refreshDraw();save();toast(`${l.code} ${l.type} 인식 · 길이 ${fmt(len,2)}m (${pieces[0].memo.startsWith('자동')?'도면 선':'구획 긴 변'}) · ${fmt(ns.reduce((a,x)=>a+calc(x).vol,0),2)} m³`);return}
-  if(l.type==='기둥'){let pts=(h&&h.pts||[]).filter(p=>inPoly(p,s.pts));if(!pts.length)pts=[centroid(s.pts)];let sg=null;try{sg=await zoneSegs(s)}catch(_){}
-    if(sg&&l.B)pts=pts.map(p=>snapCol(sg,p,(+l.B)/mmpx,(+l.H||+l.B)/mmpx)||p);
-    const ns={...s,id:uid(),kind:'count',pts,code:l.code};S.shapes.splice(idx,1,ns);selId=ns.id;refreshDraw();save();toast(`${l.code} 기둥 ${pts.length}개 인식 · ${fmt(calc(ns).vol,2)} m³`);return}
-  s.code=l.code;refreshDraw();save();toast(`부호 자동 인식: ${l.code} (${l.type} ${dimStr(l)})`)}
-/* 타설 구획 안의 도면 글자에서 일람표 부호 찾기 */
-async function zoneTokens(z){const sh=S.sheets.find(x=>x.id===z.sheetId);const F=sh&&FILES[sh.fileId];if(!F)return [];
-  const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-  const inR=t=>{const cx=t.x+t.w/2,cy=t.y+t.h/2;return cx>=x0&&cx<=x1&&cy>=y0&&cy<=y1};
-  if(F.kind==='pdf'&&typeof pdfjsLib!=='undefined')return (await pdfTokens(F,sh.page,sh.pdfScale||1)).filter(inR);
-  if(F.kind==='dxf'||F.kind==='dwg')return (DXFTXT[sh.id]||[]).filter(inR);return null}
-function matchCodes(toks,floor){const L=libFor(floor);const byBase=new Map();
-  for(const l of L){const b=codeBase(l.code).toUpperCase();const k=b.replace(/-\d+$/,'');(byBase.get(k)||byBase.set(k,[]).get(k)).push(l);if(k!==b)(byBase.get(b)||byBase.set(b,[]).get(b)).push(l)}
-  const hit=new Map();
-  for(const t of toks){const words=String(t.s).toUpperCase().replace(/\s+/g,' ').match(/[A-Z]{1,5}\d{1,4}[A-Z]{0,2}(-\d+)?/g)||[];
-    for(const w of words){const ls=byBase.get(w)||byBase.get(w.replace(/-\d+$/,''));if(!ls)continue;for(const l of ls){const h=hit.get(l.code)||{l,n:0,pts:[],word:w.replace(/-\d+$/,'')};h.n++;h.pts.push([t.x+t.w/2,t.y+t.h/2]);hit.set(l.code,h)}}}
-  return [...hit.values()].sort((a,b)=>TYPES.indexOf(a.l.type)-TYPES.indexOf(b.l.type)||a.l.code.localeCompare(b.l.code,'ko',{numeric:true}))}
-async function pickZoneMembers(z,ocr){
-  let toks=null,how='';try{busy('구획 안의 부재 찾는 중…');toks=await zoneTokens(z);how=toks?'도면 글자':'';
-    if(ocr||(toks&&toks.length===0&&!toks)){const bg=BG[z.sheetId];const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);const x0=Math.max(0,Math.min(...xs)),y0=Math.max(0,Math.min(...ys));
-      const sc=prepForOCR(bg,x0,y0,Math.min(bg.width,Math.max(...xs))-x0,Math.min(bg.height,Math.max(...ys))-y0);const f=sc.width/(Math.min(bg.width,Math.max(...xs))-x0);
-      toks=(await ocrTokens(sc)).map(t=>({...t,x:x0+t.x/f,y:y0+t.y/f,w:t.w/f,h:t.h/f}));how='사진 글자인식'}}
-  catch(e){logErr('구획 부재 찾기',e);toast(errMsg(e))}finally{busy(null)}
-  const fl=z.floor||S.cur.floor;const hits=toks?matchCodes(toks,fl):[];const found=new Set(hits.map(h=>h.l.code));
-  const prev=new Set(z.codes||[]);const extra=(z.codes||[]).filter(c=>!found.has(c)).map(c=>S.lib.find(l=>l.code===c)).filter(Boolean);
-  const row=(l,n,on)=>`<label class="zm"><input type="checkbox" data-c="${esc(l.code)}" ${on?'checked':''}><span class="sw" style="background:${TCOLOR[l.type]}"></span><b>${esc(l.code)}</b><span class="note">${esc(l.type)} · ${esc(dimStr(l))}</span>${n?`<span class="chip">도면 ${n}곳</span>`:''}${n&&l.type==='기둥'?`<span class="note"><input type="checkbox" data-cnt="${esc(l.code)}"> 개수 자동</span>`:''}</label>`;
-  const isImg=toks===null;
-  modal(`${z.name} · ${fl} 부재 선택`,`<style>.zm{display:flex;align-items:center;gap:6px;padding:6px 2px;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}.zm .sw{width:10px;height:10px;border-radius:2px}.zm input{width:auto}</style>
-    <p class="note">${hits.length?`구획 안 ${how}에서 일람표 부호 ${hits.length}개를 찾았어요. 이 구획에서 쓸 부재를 고르세요.`:isImg?'사진 도면이라 글자를 바로 읽을 수 없어요. [글자 인식]을 누르거나 아래에서 직접 추가하세요.':'구획 안에서 일람표 부호를 찾지 못했어요. 아래에서 직접 추가하세요.'}</p>
-    <div style="max-height:46vh;overflow:auto">${hits.map(h=>row(h.l,h.n,!prev.size||prev.has(h.l.code))).join('')}${extra.map(l=>row(l,0,true)).join('')}</div>
-    <div class="bar" style="margin-top:8px;gap:6px;flex-wrap:wrap"><select id="zAdd" class="btn" style="flex:1;min-width:160px"><option value="">+ 일람표에서 추가…</option>${codeOpts('',fl,null)}</select>${isImg||how==='사진 글자인식'?'':''}${isImg?'<button class="btn sm" id="zOcr">글자 인식</button>':''}<button class="btn sm" id="zAll">모두</button><button class="btn sm" id="zNone">해제</button></div>
-    <p class="note">고른 부재는 이 구획에서 그릴 때 부호 목록 맨 위에 나와요. 기둥의 [개수 자동]을 켜면 도면의 부호 위치마다 개수가 바로 들어가요.</p>`,
-    b=>{const sel=[...b.querySelectorAll('input[data-c]:checked')].map(i=>i.dataset.c);z.codes=sel;let made=0;
-      for(const i of b.querySelectorAll('input[data-cnt]:checked')){const h=hits.find(x=>x.l.code===i.dataset.cnt);if(!h||!sel.includes(h.l.code))continue;
-        S.shapes.push({id:uid(),sheetId:z.sheetId,kind:'count',pts:h.pts,code:h.l.code,floor:fl,zone:z.name,zoneAuto:true,mult:1,adj:0,h:0,memo:'구획 부재 자동 개수'});made+=h.pts.length}
-      S.cur.zone=z.name;S.cur.floor=fl;if(sel.length&&!sel.includes(S.cur.code))S.cur.code=sel[0];refreshDraw();save();toast(`${z.name}: 부재 ${sel.length}개 선택${made?` · 기둥 ${made}개 자동 입력`:''}`)});
-  const mb=$('#mBody');
-  mb.querySelector('#zAdd').onchange=e=>{const c=e.target.value;if(!c)return;if(!mb.querySelector(`input[data-c="${CSS.escape(c)}"]`)){const l=S.lib.find(x=>x.code===c);const d=document.createElement('div');d.innerHTML=row(l,0,true);mb.querySelector('div[style*="max-height"]').appendChild(d.firstElementChild)}e.target.value=''};
-  mb.querySelector('#zAll').onclick=()=>mb.querySelectorAll('input[data-c]').forEach(i=>i.checked=true);
-  mb.querySelector('#zNone').onclick=()=>mb.querySelectorAll('input[data-c]').forEach(i=>i.checked=false);
-  const zo=mb.querySelector('#zOcr');if(zo)zo.onclick=()=>{$('#modal').classList.remove('on');pickZoneMembers(z,true)};
-}
-function renderZones(){const zs=S.zones.filter(z=>z.sheetId===S.activeSheet);$('#zoneCount').textContent=zs.length||'';
-  $('#zoneListBox').innerHTML=zs.length?zs.map(z=>{const ss=S.shapes.filter(s=>s.sheetId===z.sheetId&&s.zone===z.name);const v=ss.reduce((a,s)=>a+calc(s).vol,0);
-    return `<div class="zl"><span class="sw"></span><span class="t" data-zr="${z.id}" title="눌러서 이름 바꾸기">${esc(z.name)} <span class="note">· ${esc(z.floor||'')} · ${ss.length}개 · ${fmt(v,2)} m³${z.codes&&z.codes.length?` · 부재 ${z.codes.length}`:''}</span></span><button class="btn sm" data-zt="${z.id}" title="이 구획에서 물량 다시 뽑기">뽑기</button><button class="btn sm" data-zu="${z.id}" title="이 구획으로 그리기">사용</button><button class="btn sm danger" data-zd="${z.id}" title="영역 삭제">×</button></div>`}).join(''):'<div class="note">[타설 구획] 도구로 영역을 한 번 드래그하면 안의 물량이 그 구획으로 묶여요.</div>';
-  $$('#zoneListBox [data-zt]').forEach(b=>b.onclick=()=>askTakeoff(S.zones.find(x=>x.id===b.dataset.zt)));
-  $$('#zoneListBox [data-zu]').forEach(b=>b.onclick=()=>{const z=S.zones.find(x=>x.id===b.dataset.zu);S.cur.zone=z.name;if(z.floor)S.cur.floor=z.floor;if(z.codes&&z.codes.length&&!z.codes.includes(S.cur.code))S.cur.code=z.codes[0];refreshDraw();save();toast(`${z.name} 구획으로 그려요`)});
-  $$('#zoneListBox [data-zd]').forEach(b=>b.onclick=()=>{const z=S.zones.find(x=>x.id===b.dataset.zd);S.zones=S.zones.filter(x=>x!==z);applyZones(z.sheetId);refreshDraw();save()});
-  $$('#zoneListBox [data-zr]').forEach(b=>b.onclick=()=>{const z=S.zones.find(x=>x.id===b.dataset.zr);
-    modal('구획 이름 바꾸기',`<div class="field"><label>새 이름</label><input id="zName" value="${esc(z.name)}"></div>`,bb=>{const nm=bb.querySelector('#zName').value.trim();if(!nm)return false;const old=z.name;z.name=nm;S.shapes.forEach(s=>{if(s.sheetId===z.sheetId&&s.zoneAuto&&s.zone===old)s.zone=nm});refreshDraw();save()})})}
-function renderSel(){
-  const s=S.shapes.find(x=>x.id===selId);const P=$('#selPanel');
-  if(!s){P.className='note';P.innerHTML='도면에서 구획을 클릭하면 여기서 수정할 수 있어요.';return}
-  const c=calc(s);P.className='';
-  P.innerHTML=`<div class="card selc">
-    <div class="field"><label>부재 부호</label><select data-k="code">${codeOpts(s.code,s.floor)}</select></div>
-    <div class="row2"><div class="field"><label>층</label><select data-k="floor">${floorOpts(s.floor)}</select></div>
-    <div class="field"><label>타설 구획</label><input data-k="zone" list="zoneList" value="${esc(s.zone)}"></div></div>
-    <div class="row2"><div class="field"><label>배수 (반복 개소)</label><input type="number" data-k="mult" value="${s.mult}" step="1"></div>
-    <div class="field"><label>보정 (±m³)</label><input type="number" data-k="adj" value="${s.adj}" step="0.01"></div></div>
-    ${(c.type==='기둥'||c.type==='벽체')?`<div class="field"><label>타설 높이 (mm) <span class="note">0이면 층고 ${floorH(s.floor)||''}</span></label><div style="display:flex;gap:6px"><input type="number" inputmode="numeric" data-k="h" value="${s.h||0}" style="flex:1"><button class="btn sm" id="liftSplit" title="한 층을 1차·2차…로 나눠 치는 경우">차수 나누기</button></div></div>`:''}
-    <div class="field"><label>메모</label><input data-k="memo" value="${esc(s.memo)}"></div>
-    <div style="font-size:12px;margin:6px 0 2px">${c.g.q==null?'':`<span class="chip">${fmt(c.g.q,s.kind==='count'?0:2)} ${c.g.u}</span> `}${esc(c.f)}</div>
-    <div style="font:600 18px var(--mono)">${c.warn?`<span class="warn" style="font-size:13px">⚠ ${c.warn}</span>`:fmt(c.vol)+' m³'}</div>
-    <div class="bar" style="margin:8px 0 0"><button class="btn sm danger" id="selDel">구획 삭제</button><button class="btn sm" id="selDup">복제</button></div></div>`;
-  P.querySelectorAll('[data-k]').forEach(el=>el.onchange=()=>{const k=el.dataset.k;s[k]=['mult','adj','h'].includes(k)?(+el.value||0):el.value;if(k==='zone')s.zoneAuto=false;if(k==='floor'){const L=libFor(s.floor);if(!L.some(l=>l.code===s.code)){const same=L.find(l=>codeBase(l.code)===codeBase(s.code));if(same)s.code=same.code}}if(k==='mult'&&!s.mult)s.mult=1;refreshDraw();save()});
-  $('#selDel').onclick=()=>delShape(s.id);
-  $('#selDup').onclick=()=>{const n=JSON.parse(JSON.stringify(s));n.id=uid();const off=20/view.z;n.pts=n.pts.map(p=>[p[0]+off,p[1]+off]);S.shapes.push(n);selId=n.id;refreshDraw();save()};
-  const ls=document.getElementById('liftSplit');if(ls)ls.onclick=()=>liftSplit(S.shapes.find(x=>x.id===selId));
-}
-function renderShapeList(){
-  const list=S.shapes.filter(x=>x.sheetId===S.activeSheet);$('#shpCount').textContent=list.length;let tot=0;
-  $('#shapeList').innerHTML=list.map(s=>{const c=calc(s);tot+=c.vol;return `<div class="shp ${s.id===selId?'on':''}" data-id="${s.id}"><span class="sw" style="background:${TCOLOR[c.type]}"></span><span class="t">${esc(s.code)} · ${esc(s.floor)}${s.zone?' · '+esc(s.zone):''}</span><span class="v">${c.warn?'<span class=warn>⚠</span>':fmt(c.vol,2)}</span></div>`}).join('')+(list.length?`<div class="shp" style="cursor:default;border-top:1px solid var(--line);margin-top:4px"><span class="t"><b>합계</b></span><span class="v"><b>${fmt(tot,2)} m³</b></span></div>`:'<div class="note">아직 구획이 없어요.</div>');
-  $$('#shapeList .shp[data-id]').forEach(d=>d.onclick=()=>{selId=d.dataset.id;renderSel();renderShapeList();draw()});
-}
-
-/* ---------- 일람표 ---------- */
-function renderLib(){
-  const used={};S.shapes.forEach(s=>used[s.code]=(used[s.code]||0)+1);
-  $('#libTbl').innerHTML=`<tr><th style="width:110px">부호</th><th style="width:110px">부재종류</th><th style="width:100px">B 폭(mm)</th><th style="width:100px">H 춤·길이(mm)</th><th style="width:100px">T 두께·깊이(mm)</th><th style="width:150px">철골 규격</th><th style="width:80px">As(cm²)</th><th>비고</th><th style="width:60px">사용</th><th style="width:40px"></th></tr>`+
-  S.lib.map((l,i)=>`<tr><td><input data-i="${i}" data-k="code" value="${esc(l.code)}"></td><td><select data-i="${i}" data-k="type">${TYPES.map(t=>`<option ${t===l.type?'selected':''}>${t}</option>`).join('')}</select></td>
-  <td><input type="number" data-i="${i}" data-k="B" value="${l.B||''}"></td><td><input type="number" data-i="${i}" data-k="H" value="${l.H||''}"></td><td><input type="number" data-i="${i}" data-k="T" value="${l.T||''}"></td><td><input data-i="${i}" data-k="steel" value="${esc(l.steel||'')}" placeholder="예: H-400x400x13x21"></td><td><input type="number" step="0.01" data-i="${i}" data-k="As" value="${l.As||''}"></td><td><input data-i="${i}" data-k="note" value="${esc(l.note)}"></td><td class="n">${used[l.code]||''}</td><td><button class="btn sm danger" data-ld="${i}">×</button></td></tr>`).join('');
-  $$('#libTbl [data-k]').forEach(el=>el.onchange=()=>{const l=S.lib[el.dataset.i];const k=el.dataset.k;
-    if(k==='code'){const nv=el.value.trim();if(!nv||S.lib.some((x,j)=>x.code===nv&&j!=el.dataset.i)){toast('부호가 비었거나 중복이에요');el.value=l.code;return}S.shapes.forEach(s=>{if(s.code===l.code)s.code=nv});if(S.cur.code===l.code)S.cur.code=nv;l.code=nv}
-    else if(k==='steel'){l.steel=el.value.trim();l.As=steelArea(l.steel)||l.As||0;renderLib()}
-    else l[k]=['B','H','T','As'].includes(k)?(+el.value||0):el.value;save();renderCur();draw()});
-  $$('#libTbl [data-ld]').forEach(b=>b.onclick=()=>{const l=S.lib[+b.dataset.ld];if(used[l.code]){toast(`'${l.code}'는 구획 ${used[l.code]}개에서 사용 중이에요`);return}S.lib.splice(+b.dataset.ld,1);renderLib();renderCur();save()});
-}
-$('#libJunk').onclick=()=>{const bad=S.lib.filter(l=>!/[A-Za-z가-힣]/.test(codeBase(l.code))||(!l.B&&!l.H&&!l.T&&!l.As));if(!bad.length){toast('정리할 부호가 없어요');return}
-  modal('잘못 읽힌 부호 정리',`<p>아래 ${bad.length}개를 지울까요? (글자가 없는 부호이거나 치수가 하나도 없는 항목)</p><p class="note" style="max-height:40vh;overflow:auto">${bad.map(l=>esc(l.code)+' · '+esc(l.type)).join('<br>')}</p>`,()=>{const set=new Set(bad);S.lib=S.lib.filter(l=>!set.has(l));renderLib();renderCur();save();toast(`${bad.length}개 지웠어요`)})};
-$('#libAdd').onclick=()=>{let n=1;while(S.lib.some(l=>l.code==='NEW'+n))n++;S.lib.push({code:'NEW'+n,type:'기타',B:0,H:0,T:0,note:''});renderLib();renderCur();save()};
-function typeOf(s){s=String(s||'').trim();if(TYPES.includes(s))return s;if(/기초|footing|매트/i.test(s))return '기초';if(/기둥|column/i.test(s))return '기둥';if(/보|beam|girder/i.test(s))return '보';if(/슬래브|slab/i.test(s))return '슬래브';if(/벽|wall/i.test(s))return '벽체';if(/계단|stair/i.test(s))return '계단';return codeType(s)}
-function importRows(rows){
-  rows=rows.filter(r=>r&&r.some(c=>String(c??'').trim()));if(!rows.length)return 0;
-  let hi=-1,map={code:0,type:1,B:2,H:3,T:4,note:5};
-  for(let i=0;i<Math.min(5,rows.length);i++){const h=rows[i].map(c=>String(c??'').replace(/\s/g,'').toUpperCase());if(h.some(c=>/부호|CODE|MARK|기호/.test(c))){hi=i;const f=re=>h.findIndex(c=>re.test(c));map={code:f(/부호|CODE|MARK|기호/),type:f(/종류|TYPE|구분|부재/),B:f(/^B|폭|WIDTH/),H:f(/^H|^D$|춤|높이|DEPTH|길이/),T:f(/^T|두께|THK|THICK/),note:f(/비고|NOTE|REMARK/),As:f(/단면적|^AS/),steel:h.findIndex(c=>/철골|STEEL/.test(c)&&!/단면적|^AS/.test(c))};break}}
-  let n=0;for(const r of rows.slice(hi+1)){const code=String(r[map.code]??'').trim();if(!code)continue;const num=k=>map[k]>=0?(parseFloat(String(r[map[k]]??'').replace(/[^\d.]/g,''))||0):0;
-    const item={code,type:map.type>=0?typeOf(r[map.type]):typeOf(code),B:num('B'),H:num('H'),T:num('T'),note:map.note>=0?String(r[map.note]??''):''};
-    const st=map.steel>=0?String(r[map.steel]??'').trim():'';if(st){item.steel=st;item.As=num('As')||steelArea(st)}else if(map.As>=0&&num('As'))item.As=num('As');
-    const ex=S.lib.find(l=>l.code===code);if(ex)Object.assign(ex,item);else S.lib.push(item);n++}
-  return n;
-}
-$('#libFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let n=0;
-  try{if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());const arr=Array.isArray(j)?j:j.lib||[];arr.forEach(it=>{const ex=S.lib.find(l=>l.code===it.code);const v={code:it.code,type:typeOf(it.type||it.code),B:+it.B||0,H:+it.H||0,T:+it.T||0,note:it.note||''};if(it.steel||it.As){v.steel=it.steel||'';v.As=+it.As||steelArea(it.steel)}if(ex)Object.assign(ex,v);else S.lib.push(v);n++})}
-  else{if(typeof XLSX==='undefined')throw new Error('엑셀 엔진 로드 실패');const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});for(const nm of wb.SheetNames)n+=importRows(XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:false}))}}
-  catch(err){toast('불러오기 실패: '+err.message);return}
-  const nf=addFloorsFromLib();toast(`부재 ${n}개를 불러왔어요`+(nf?` · 층 ${nf}개 추가`:''));renderFloors();renderLib();renderCur();save()};
-$('#libPaste').onclick=()=>modal('엑셀에서 붙여넣기','<p class="note">엑셀 범위를 복사(Ctrl+C)해서 아래에 붙여넣으세요. 첫 줄이 머리글이면 이름으로 열을 찾아요.</p><textarea id="mPaste" placeholder="부호	종류	B	H	T	비고"></textarea>',b=>{const rows=b.querySelector('#mPaste').value.split(/\r?\n/).map(l=>l.split('\t'));const n=importRows(rows);toast(`부재 ${n}개를 반영했어요`);renderLib();renderCur();save()});
-
-/* ---------- 집계 ---------- */
-function rowsAll(){return S.shapes.map(s=>{const c=calc(s);const sh=S.sheets.find(x=>x.id===s.sheetId);return {s,c,floor:s.floor||'-',type:c.type,code:s.code,zone:s.zone||'(미지정)',sheet:sh?sh.name:'-'}})}
-const ORDER_F=()=>S.floors.map(f=>f.name);
-function sortKey(dim,v){if(dim==='floor'){const i=ORDER_F().indexOf(v);return i<0?999:i}if(dim==='type'){return TYPES.indexOf(v)}return v}
-function cmp(dim){return (a,b)=>{const x=sortKey(dim,a),y=sortKey(dim,b);return typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ko',{numeric:true})}}
-function renderFilters(all){
-  const dims=['floor','type','code','zone','sheet'];const F=S.set.filt;
-  $('#filters').innerHTML=dims.map(d=>{const vals=[...new Set(all.map(r=>r[d]))].sort(cmp(d));if(!vals.length)return '';const off=F[d]||[];
-    return `<div class="fbox"><b>${GROUPS[d]} <a href="#" data-all="${d}" style="font-weight:400;font-size:11px;color:var(--ink3)">전체</a></b>${vals.map(v=>`<label><input type="checkbox" data-f="${d}" value="${esc(v)}" ${off.includes(v)?'':'checked'}>${esc(v)}</label>`).join('')}</div>`}).join('');
-  $$('#filters [data-f]').forEach(c=>c.onchange=()=>{const d=c.dataset.f;const off=new Set(F[d]||[]);c.checked?off.delete(c.value):off.add(c.value);F[d]=[...off];save();renderSum()});
-  $$('#filters [data-all]').forEach(a=>a.onclick=e=>{e.preventDefault();const d=a.dataset.all;F[d]=(F[d]||[]).length?[]:[...new Set(all.map(r=>r[d]))];save();renderSum()});
-}
-function filtered(all){const F=S.set.filt;return all.filter(r=>Object.keys(F).every(d=>!(F[d]||[]).includes(r[d])))}
-function groupDims(){return [S.set.g1,S.set.g2,S.set.g3].filter((g,i,a)=>g&&g!=='none'&&a.indexOf(g)===i)}
-function buildSummary(rows){
-  // 반환: [{level, keys:[...], vol, n, kind:'leaf'|'sub'}] 리프=최하위 그룹
-  const dims=groupDims();const loss=1+(+S.set.loss||0)/100;const out=[];
-  function rec(list,depth,keys){
-    if(depth===dims.length){return}
-    const d=dims[depth];const vals=[...new Set(list.map(r=>r[d]))].sort(cmp(d));
-    for(const v of vals){const sub=list.filter(r=>r[d]===v);const k=[...keys,v];const vol=sub.reduce((a,r)=>a+r.c.vol,0);
-      const geoQ={};sub.forEach(r=>{if(r.c.g.q!=null)geoQ[r.c.g.u]=(geoQ[r.c.g.u]||0)+r.c.g.q*(+r.s.mult||1)});
-      const specs=[...new Set(sub.map(r=>r.c.spec).filter(Boolean))];
-      const leaf=depth===dims.length-1;
-      if(!leaf)out.push({depth,keys:k,vol,volL:vol*loss,n:sub.length,leaf:false,geoQ,specs});
-      rec(sub,depth+1,k);
-      if(leaf)out.push({depth,keys:k,vol,volL:vol*loss,n:sub.length,leaf:true,geoQ,specs});
-    }
-  }
-  rec(rows,0,[]);return {dims,out,loss};
-}
-function geoStr(g){return Object.entries(g).map(([u,q])=>`${fmt(q,u==='개'?0:2)} ${u}`).join(' / ')}
-function renderSum(){
-  ['g1','g2','g3'].forEach(id=>{$('#'+id).innerHTML=Object.entries(GROUPS).map(([k,v])=>`<option value="${k}" ${S.set[id]===k?'selected':''}>${v}</option>`).join('')});
-  $('#loss').value=S.set.loss||0;
-  const all=rowsAll();renderFilters(all);const rows=filtered(all);
-  const {dims,out,loss}=buildSummary(rows);const tot=rows.reduce((a,r)=>a+r.c.vol,0);const warns=rows.filter(r=>r.c.warn).length;
-  $('#kpis').innerHTML=`<div class="kpi"><div class="l">총 타설량</div><div class="v">${fmt(tot,2)} m³</div></div>
-   <div class="kpi"><div class="l">할증 ${S.set.loss||0}% 포함</div><div class="v">${fmt(tot*loss,2)} m³</div></div>
-   ${(()=>{const sd=rows.reduce((a,r)=>a+(r.c.steel||0),0);return sd?`<div class="kpi"><div class="l">철골 공제</div><div class="v">−${fmt(sd,3)} m³</div></div>`:''})()}
-   <div class="kpi"><div class="l">구획 수</div><div class="v">${rows.length}</div></div>
-   ${warns?`<div class="kpi" style="border-color:var(--warn)"><div class="l warn">확인 필요</div><div class="v warn">${warns}</div></div>`:''}`;
-  if(!rows.length){$('#sumTbl').innerHTML='<tr><td class="note" style="padding:20px">집계할 구획이 없어요. ① 도면 구획 탭에서 구획을 그려주세요.</td></tr>';$('#detTbl').innerHTML='';return}
-  const hd=dims.length?dims.map(d=>`<th>${GROUPS[d]}</th>`).join(''):'<th>구분</th>';
-  let html=`<tr>${hd}<th>규격</th><th>수량</th><th>구획 수</th><th>체적 (m³)</th><th>할증 포함 (m³)</th></tr>`;
-  if(!dims.length)html+=`<tr><td>전체</td><td></td><td></td><td class="n">${rows.length}</td><td class="n">${fmt(tot)}</td><td class="n">${fmt(tot*loss)}</td></tr>`;
-  for(const g of out){
-    const cells=dims.map((d,i)=>i<=g.depth?(g.leaf||i===g.depth?`<td>${i===g.depth?esc(g.keys[i]):(g.leaf?'':esc(g.keys[i]))}${!g.leaf&&i===g.depth?' 소계':''}</td>`:'<td></td>'):'<td></td>').join('');
-    html+=`<tr class="${g.leaf?'':(g.depth===0?'sub':'sub2')}">${cells}<td>${g.leaf?esc(g.specs.join(', ')):''}</td><td class="n">${g.leaf?geoStr(g.geoQ):''}</td><td class="n">${g.n}</td><td class="n">${fmt(g.vol)}</td><td class="n">${fmt(g.volL)}</td></tr>`;
-  }
-  html+=`<tr class="tot"><td colspan="${Math.max(1,dims.length)+2}">합계</td><td class="n">${rows.length}</td><td class="n">${fmt(tot)}</td><td class="n">${fmt(tot*loss)}</td></tr>`;
-  // 소계 행을 그룹 앞에 오도록 재정렬: out에는 비리프가 먼저 들어가므로 그대로 사용
-  $('#sumTbl').innerHTML=html;
-  const det=detailRows(rows);
-  $('#detTbl').innerHTML=`<tr>${det.head.map(h=>`<th>${h}</th>`).join('')}</tr>`+det.body.map(r=>`<tr>${r.map((v,i)=>`<td class="${typeof v==='number'?'n':''}">${typeof v==='number'?(i>=det.head.length-2?fmt(v,3):String(v)):esc(v)}</td>`).join('')}</tr>`).join('');
-}
-function detailRows(rows){
-  const head=['No','도면','층','타설 구획','부재종류','부호','규격','형상','계산식','배수','메모','철골 공제(m³)','체적(m³)'];
-  const sorted=rows.slice().sort((a,b)=>cmp('floor')(a.floor,b.floor)||cmp('type')(a.type,b.type)||String(a.code).localeCompare(b.code,'ko',{numeric:true}));
-  const body=sorted.map((r,i)=>[i+1,r.sheet,r.floor,r.zone,r.type,r.code,r.c.spec,{poly:'면적',line:'길이',count:'개수'}[r.s.kind],r.c.warn?('⚠ '+r.c.warn):r.c.f,+r.s.mult||1,r.s.memo||'',r.c.steel?r3(r.c.steel):'',r3(r.c.vol)]);
-  return {head,body};
-}
-['g1','g2','g3'].forEach(id=>$('#'+id).onchange=e=>{S.set[id]=e.target.value;save();renderSum()});
-$('#loss').onchange=e=>{S.set.loss=+e.target.value||0;save();renderSum()};
-
-function summaryAOA(){
-  const rows=filtered(rowsAll());const {dims,out,loss}=buildSummary(rows);const tot=rows.reduce((a,r)=>a+r.c.vol,0);
-  const head=[...(dims.length?dims.map(d=>GROUPS[d]):['구분']),'규격','수량','구획 수','체적(m³)',`할증 ${S.set.loss||0}% 포함(m³)`];
-  const aoa=[head];
-  if(!dims.length)aoa.push(['전체','','',rows.length,r3(tot),r3(tot*loss)]);
-  for(const g of out){const c=dims.map((d,i)=>i===g.depth?(g.keys[i]+(g.leaf?'':' 소계')):(i<g.depth&&g.leaf?'':(i<g.depth?g.keys[i]:'')));
-    aoa.push([...c,g.leaf?g.specs.join(', '):'',g.leaf?geoStr(g.geoQ):'',g.n,r3(g.vol),r3(g.volL)])}
-  aoa.push([...Array(Math.max(1,dims.length)).fill('').map((_,i)=>i?'':'합계'),'','',rows.length,r3(tot),r3(tot*loss)]);
-  return {aoa,rows,out,dims};
-}
-$('#copyTbl').onclick=async()=>{const {aoa}=summaryAOA();const tsv=aoa.map(r=>r.join('\t')).join('\n');try{await navigator.clipboard.writeText(tsv);toast('집계표를 복사했어요. 엑셀에 붙여넣으세요')}catch(e){modal('표 복사','<p class="note">아래 내용을 전체 선택해 복사하세요.</p><textarea>'+esc(tsv)+'</textarea>',()=>{})}};
-
 async function saveFile(filename,data){
   try{const dl=window.claude?await claude.use('downloads'):null;if(dl){await dl.save({filename,data});toast('저장했어요');return true}}
   catch(e){if(e&&e.code==='declined')return false;}
   try{const url=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);return true}catch(e){toast('이 화면에서는 파일 저장이 막혀 있어요. [표 복사]를 이용하세요');return false}
 }
-$('#xlsxBtn').onclick=async()=>{
-  if(typeof XLSX==='undefined'){toast('엑셀 엔진을 불러오지 못했어요. [표 복사]를 이용하세요');return}
-  const {aoa,rows,out,dims}=summaryAOA();const wb=XLSX.utils.book_new();
-  const title=[['콘크리트 타설물량 집계표'],[`작성일 ${new Date().toLocaleDateString('ko-KR')} · 집계기준: ${dims.map(d=>GROUPS[d]).join(' › ')||'전체'} · 할증률 ${S.set.loss||0}%`],[]];
-  const ws=XLSX.utils.aoa_to_sheet([...title,...aoa]);ws['!cols']=aoa[0].map((h,i)=>({wch:i>=aoa[0].length-3?14:(h==='수량'?22:14)}));ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:aoa[0].length-1}}];
-  XLSX.utils.book_append_sheet(wb,ws,'집계표');
-  const det=detailRows(rows);const ws2=XLSX.utils.aoa_to_sheet([det.head,...det.body,['','','','','','','','','','','합계',r3(rows.reduce((a,r)=>a+(r.c.steel||0),0)),r3(rows.reduce((a,r)=>a+r.c.vol,0))]]);ws2['!cols']=[5,18,7,12,9,8,22,6,48,6,14,11,11].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws2,'상세내역');
-  // 층×부재종류 피벗
-  const fl=[...new Set(rows.map(r=>r.floor))].sort(cmp('floor')),ty=[...new Set(rows.map(r=>r.type))].sort(cmp('type'));
-  const pv=[['층 \\ 부재',...ty,'합계'],...fl.map(f=>{const vs=ty.map(t=>r3(rows.filter(r=>r.floor===f&&r.type===t).reduce((a,r)=>a+r.c.vol,0)));return [f,...vs,r3(vs.reduce((a,b)=>a+b,0))]})];
-  pv.push(['합계',...ty.map(t=>r3(rows.filter(r=>r.type===t).reduce((a,r)=>a+r.c.vol,0))),r3(rows.reduce((a,r)=>a+r.c.vol,0))]);
-  const ws3=XLSX.utils.aoa_to_sheet(pv);ws3['!cols']=pv[0].map(()=>({wch:12}));XLSX.utils.book_append_sheet(wb,ws3,'층별×부재별');
-  const ws4=XLSX.utils.aoa_to_sheet([['부호','부재종류','B(mm)','H(mm)','T(mm)','철골 규격','As(cm²)','비고'],...S.lib.map(l=>[l.code,l.type,l.B,l.H,l.T,l.steel||'',l.As||'',l.note])]);XLSX.utils.book_append_sheet(wb,ws4,'부재일람표');
-  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
-  await saveFile(`타설물량집계_${new Date().toISOString().slice(0,10)}.xlsx`,new Blob([buf]));
-};
-
-/* ---------- 프로젝트 저장/열기 ---------- */
-function ab2b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
-function b642ab(b){const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer}
-$('#btnProjSave').onclick=async()=>{
-  for(const sh of S.sheets){if(!FILES[sh.fileId]){const F=await idbGet('file:'+sh.fileId);if(F)FILES[sh.fileId]=F}}
-  const files={};new Set(S.sheets.map(s=>s.fileId)).forEach(id=>{const F=FILES[id];if(F)files[id]={name:F.name,kind:F.kind,b64:ab2b64(F.data)}});
-  const json=JSON.stringify({app:'pour-qty',state:S,files});
-  await saveFile(`타설물량_프로젝트_${new Date().toISOString().slice(0,10)}.json`,new Blob([json]));
-};
-$('#projFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const j=JSON.parse(await f.text());if(j.app!=='pour-qty')throw new Error('형식이 달라요');
-    Object.keys(BG).forEach(k=>delete BG[k]);for(const [id,F] of Object.entries(j.files||{})){FILES[id]={name:F.name,kind:F.kind,data:b642ab(F.b64)};await idbPut('file:'+id,FILES[id])}
-    S=Object.assign(S,j.state);S.zones=j.state.zones||[];applyState();toast('프로젝트를 열었어요')}catch(err){toast('열기 실패: '+err.message)}};
-
-function applyState(){
-  $('#setBeamDeduct').value=S.set.beamDeduct||0;$('#setColDeduct').value=S.set.colDeduct||0;$('#setSteelDed').checked=S.set.steelDed!==false;
-  renderFloors();renderCur();renderSheets();
-  if(S.activeSheet&&curSheet())selectSheet(S.activeSheet);else if(S.sheets[0])selectSheet(S.sheets[0].id);else{refreshDraw()}
-}
-
-
-/* ---------- 일람표 인식: 글자 → 부재 ---------- */
-// 토큰: {s, x, y, w, h}  (x,y = 왼쪽 위, 화면/이미지 좌표)
 function codeType(code){
   const core=String(code).toUpperCase().replace(/^\d+/,'');const L=(core.match(/^[A-Z]+/)||[''])[0];
   if(!L)return '기타';
@@ -1370,388 +335,235 @@ function codeType(code){
   if(/^(ST|STR)/.test(L))return '계단';
   return '기타';
 }
-const NOT_CODE=/^(THK|EL|FL|SL|GL|HD|SD|SHD|UHD|D|H|MPA|KN|KPA|MM|CM|M|NO|DWG|SCALE|REV|SH|AT|TYP|PL|L|N|E|X|Y|HL|RL|DL|LL|HT|OF)$/;
-function normLineText(s){
-  return s.toUpperCase()
-    .replace(/[×＊✕✖*]/g,'X').replace(/(\d)\s*[xX]\s*(?=\d)/g,'$1X')
-    .replace(/[，]/g,',').replace(/(\d),(?=\d{3}(?!\d))/g,'$1').replace(/＝/g,'=').replace(/[（]/g,'(').replace(/[）]/g,')');
-}
-function fixOCR(s){ // 흔한 OCR 오인식 보정
-  s=s.replace(/\$(?=\d)/g,'S').replace(/^(\d{3,4})(\1)$/,'$1x$2').replace(/^(\d{3,4})(\d{3,4})$/,(m,a,b)=>a.length===b.length&&+a%50===0&&+b%50===0&&+a>=150&&+b>=150?a+'x'+b:m);
-  return s.replace(/(?<=\d)[Oo](?=\d|\b)/g,'0').replace(/(?<=[A-Za-z])[lI|](?=\d|\b)/g,'1').replace(/(?<=\d)[lI|]/g,'1');
-}
-function buildLines(tokens){
-  const T=tokens.filter(t=>t&&!t.rot&&String(t.s).trim()).map(t=>({...t,s:String(t.s),yc:t.y+t.h/2}));
-  T.sort((a,b)=>a.yc-b.yc);
-  const lines=[];
-  for(const t of T){
-    let ln=lines.find(l=>Math.abs(l.yc-t.yc)<Math.max(l.h,t.h)*0.55 && t.x>-1);
-    if(!ln){ln={yc:t.yc,h:t.h,toks:[]};lines.push(ln)}
-    ln.toks.push(t);ln.yc=(ln.yc*(ln.toks.length-1)+t.yc)/ln.toks.length;ln.h=Math.max(ln.h,t.h);
-  }
-  for(const ln of lines){
-    ln.toks.sort((a,b)=>a.x-b.x);
-    let text='',xs=[];
-    ln.toks.forEach((t,i)=>{
-      if(i){const p=ln.toks[i-1];const gap=t.x-(p.x+p.w);const sep=gap>ln.h*2.2?' | ':' ';const gx=p.x+p.w+Math.max(0,gap)/2;for(const ch of sep){text+=ch;xs.push(gx)}}
-      const s=fixOCR(t.s);const n=s.length||1;
-      for(let k=0;k<s.length;k++){text+=s[k];xs.push(t.x+t.w*(k+0.5)/n)}
-    });
-    ln.text=normLineText(text);ln.xs=xs;
-  }
-  return lines;
-}
-function scanItems(lines){
-  const items=[];
-  const at=(ln,i,j)=>(ln.xs[i]+ln.xs[Math.max(i,j-1)])/2;
-  for(const ln of lines){
-    const tx=ln.text;let m;
-    const reDim=/(\d{3,5})X(\d{3,5})(?:X(\d{2,5}))?/g;
-    while((m=reDim.exec(tx))){items.push({k:'dim',v:[+m[1],+m[2],m[3]?+m[3]:0],x:at(ln,m.index,m.index+m[0].length),y:ln.yc,h:ln.h,src:m[0]})}
-    const reThk=/(?:THK|T|D|두께|H)\s*[=.:]?\s*(\d{2,4})(?!\d|X)|(\d{2,4})\s*(?:THK|T)(?![A-Z])/g;
-    while((m=reThk.exec(tx))){const v=+(m[1]||m[2]);if(v>=50&&v<=5000)items.push({k:'thk',v,x:at(ln,m.index,m.index+m[0].length),y:ln.yc,h:ln.h,src:m[0]})}
-    const reCode=/(?<![A-Z0-9])(\d{0,2}[A-Z]{1,3}\d{1,3}[A-Z]?)(?![A-Z0-9])/g;
-    while((m=reCode.exec(tx))){
-      const c=m[1];const L=(c.replace(/^\d+/,'').match(/^[A-Z]+/)||[''])[0];
-      if(NOT_CODE.test(L))continue;
-      const after=tx.slice(m.index+c.length).trimStart();if(/^=/.test(after))continue; // T=200 같은 것
-      if(/^\d+$/.test(c))continue;
-      items.push({k:'code',v:c,x:at(ln,m.index,m.index+c.length),y:ln.yc,h:ln.h,src:c});
-    }
-  }
-  return items;
-}
-function pairCost(c,d){
-  const h=Math.max(c.h,d.h)||10;const dx=d.x-c.x,dy=d.y-c.y;
-  if(Math.abs(dy)<h*0.6){return dx>=0?dx:(-dx*3+h*4)}       // 같은 줄: 오른쪽 우선
-  if(dy>0)return Math.abs(dx)*1.4+dy;                        // 아래 (표의 다음 행)
-  return Math.abs(dx)*1.4-dy*4+h*6;                          // 위쪽은 불리
-}
-function assign(codes,cands,maxF){
-  const pairs=[];
-  codes.forEach((c,i)=>cands.forEach((d,j)=>{const cost=pairCost(c,d);if(cost<(Math.max(c.h,d.h)||10)*maxF)pairs.push([cost,i,j])}));
-  pairs.sort((a,b)=>a[0]-b[0]);
-  const res=new Array(codes.length).fill(null),used=new Set();
-  for(const [cost,i,j] of pairs){if(res[i]||used.has(j))continue;res[i]=cands[j];used.add(j)}
-  for(const [cost,i,j] of pairs){if(!res[i]){res[i]=cands[j];res.shared=res.shared||new Set();res.shared.add(i)}} // 공유 치수 허용 (G1,G2 400X700)
-  return res;
-}
-function parseSchedule(tokens){
-  const lines=buildLines(tokens);const items=scanItems(lines);
-  const codes=items.filter(i=>i.k==='code'),dims=items.filter(i=>i.k==='dim'),thks=items.filter(i=>i.k==='thk');
-  const dA=assign(codes,dims,14),tA=assign(codes,thks,14);
-  const out=new Map();
-  codes.forEach((c,i)=>{
-    const type=codeType(c.v);const d=dA[i],t=tA[i];
-    const r={code:c.v,type,B:0,H:0,T:0,src:[],shared:false};
-    if(d&&type!=='슬래브'){if(dA.shared&&dA.shared.has(i))r.shared=true;r.B=d.v[0];r.H=d.v[1];if(d.v[2])r.T=d.v[2];r.src.push(d.src)}
-    if(t&&!r.T&&(type==='슬래브'||type==='벽체'||type==='기초'||type==='계단'||!d)){if(tA.shared&&tA.shared.has(i))r.shared=true;r.T=t.v;r.src.push(t.src)}
-    if(type==='슬래브'||type==='벽체'){if(!r.T&&d&&!t){/* 슬래브에 BxH가 붙은 경우는 무시 */}r.B=type==='벽체'?0:r.B;if(type==='슬래브'){r.B=0;r.H=0}}
-    const has=r.B||r.H||r.T;
-    const prev=out.get(r.code);
-    if(!prev||(!(prev.B||prev.H||prev.T)&&has))out.set(r.code,r);
-  });
-  return {rows:[...out.values()].sort((a,b)=>String(a.code).localeCompare(b.code,'ko',{numeric:true})),lines};
-}
+/* ---------- 모달 · 시트 ---------- */
+function modal(title,html,onOk,okText){$('#mT').textContent=title;$('#mB').innerHTML=html;$('#mO').textContent=okText||'확인';$('#mO').style.display=onOk?'':'none';$('#mC').textContent=onOk?'취소':'닫기';
+  $('#modal').classList.add('on');const f=$('#mB').querySelector('input');if(f&&!isMobile())setTimeout(()=>f.focus(),50);
+  const close=()=>$('#modal').classList.remove('on');$('#mO').onclick=()=>{if(onOk&&onOk($('#mB'))!==false)close()};$('#mC').onclick=close;
+  $('#mB').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')$('#mO').click()}}
+const sheetOpen=id=>{$(id).classList.add('on')};
+$$('[data-close]').forEach(b=>b.onclick=()=>b.closest('.sheet').classList.remove('on'));
+$$('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s&&s.id!=='modal')s.classList.remove('on')}));
 
-/* ---------- 글자 가져오기 (PDF 글자 / DXF 글자 / 사진 OCR) ---------- */
-async function pdfTokens(F,pageNo,scale){
-  const doc=await pdfjsLib.getDocument({data:F.data.slice(0)}).promise;const pg=await doc.getPage(pageNo);
-  const vp=pg.getViewport({scale});const tc=await pg.getTextContent();
-  return tc.items.filter(it=>it.str&&it.str.trim()).map(it=>{const t=pdfjsLib.Util.transform(vp.transform,it.transform);const h=Math.hypot(t[2],t[3])||10;return {s:it.str,x:t[4],y:t[5]-h,w:(it.width||it.str.length*h*0.5)*scale,h}});
-}
-function prepForOCR(src,sx,sy,sw,sh){
-  // 글자 높이를 키우고 표 선을 지워서 인식률을 높임
-  const f=Math.max(1,Math.min(3,2400/Math.max(sw,sh)));const W=Math.round(sw*f),H=Math.round(sh*f);
-  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(src,sx,sy,sw,sh,0,0,W,H);
-  const im=g.getImageData(0,0,W,H),d=im.data;const dark=new Uint8Array(W*H);
-  for(let i=0;i<W*H;i++){const v=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;dark[i]=v<160?1:0}
-  const minH=Math.max(40,W*0.06),minV=Math.max(40,H*0.06);const kill=new Uint8Array(W*H);
-  for(let y=0;y<H;y++){let x=0;while(x<W){if(dark[y*W+x]){const s0=x;while(x<W&&dark[y*W+x])x++;if(x-s0>=minH)for(let k=s0;k<x;k++)kill[y*W+k]=1}else x++}}
-  for(let x=0;x<W;x++){let y=0;while(y<H){if(dark[y*W+x]){const s0=y;while(y<H&&dark[y*W+x])y++;if(y-s0>=minV)for(let k=s0;k<y;k++)kill[k*W+x]=1}else y++}}
-  for(let i=0;i<W*H;i++){const v=kill[i]?255:(dark[i]?0:255);d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255}
-  g.putImageData(im,0,0);return c;
-}
-let OCRW=null;
-async function getOCR(){
-  if(OCRW)return OCRW;
-  if(typeof Tesseract==='undefined'){await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('글자인식 엔진을 불러오지 못했어요. 인터넷 연결을 확인하세요'));document.head.appendChild(sc)})}
-  busy('글자인식 엔진 준비 중… (처음 한 번만 몇 MB 받아요)');
-  try{OCRW=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')busy(`글자 인식 중 ${Math.round(m.progress*100)}%`)}});await OCRW.setParameters({tessedit_pageseg_mode:'11'})}
-  catch(e){OCRW=null;throw new Error('이 화면에서는 사진 글자인식을 쓸 수 없어요. 설치한 앱이나 HTML 파일에서 사용해주세요')}
-  return OCRW;
-}
-async function ocrTokens(canvas){
-  const w=await getOCR();const {data}=await w.recognize(canvas);
-  return (data.words||[]).filter(x=>x.confidence>20).map(x=>({s:x.text,x:x.bbox.x0,y:x.bbox.y0,w:x.bbox.x1-x.bbox.x0,h:x.bbox.y1-x.bbox.y0}));
-}
-async function readRegion(sh,x0,y0,x1,y1){
-  if(!sh)return;const bg=BG[sh.id];if(!bg){toast('도면이 아직 열리지 않았어요');return}
-  x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(bg.width,x1);y1=Math.min(bg.height,y1);
-  const inR=t=>{const cx=t.x+t.w/2,cy=t.y+t.h/2;return cx>=x0&&cx<=x1&&cy>=y0&&cy<=y1};
-  let toks=[],how='';
-  try{
-    busy('일람표 읽는 중…');
-    const F=FILES[sh.fileId];
-    if(F&&F.kind==='pdf'&&typeof pdfjsLib!=='undefined'){toks=(await pdfTokens(F,sh.page,sh.pdfScale||1)).filter(inR);how='PDF 글자'}
-    else if(F&&(F.kind==='dxf'||F.kind==='dwg')){toks=(DXFTXT[sh.id]||[]).filter(inR);how=F.kind.toUpperCase()+' 글자'}
-    if(toks.length<3){toks=await ocrTokens(prepForOCR(bg,x0,y0,x1-x0,y1-y0));how='사진 글자인식'}
-    busy(null);showReview(parseSchedule(toks),how);
-  }catch(e){busy(null);logErr('일람표 읽기',e);toast(errMsg(e))}
-  setTool('select');
-}
-async function readScheduleFiles(files){
-  const all=[];let how=new Set();
-  try{
-    for(const f of files){
-      const ext=f.name.split('.').pop().toLowerCase();busy(`${f.name} 읽는 중…`);
-      if(ext==='pdf'){
-        if(typeof pdfjsLib==='undefined')throw new Error('PDF 엔진을 불러오지 못했어요');
-        const data=await f.arrayBuffer();const doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
-        const F={data};
-        for(let p=1;p<=Math.min(doc.numPages,30);p++){
-          let t=await pdfTokens(F,p,2);
-          if(t.length<3&&p<=5){ // 스캔 PDF → 그림으로 그려서 글자인식
-            busy(`${f.name} ${p}쪽 그리는 중…`);const pg=await doc.getPage(p);const v0=pg.getViewport({scale:1});const sc=Math.min(3,3000/Math.max(v0.width,v0.height));const vp=pg.getViewport({scale:sc});
-            const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:vp}).promise;
-            t=await ocrTokens(prepForOCR(c,0,0,c.width,c.height));how.add('사진 글자인식')
-          }else how.add('PDF 글자');
-          all.push(...parseSchedule(t).rows);
-        }
-      }else if(ext==='dxf'||ext==='dwg'){
-        const buf=await f.arrayBuffer();const r=ext==='dwg'?await renderDWG(buf):renderDXF(new TextDecoder(guessEnc(buf)).decode(buf));if(r){all.push(...parseSchedule(r.texts).rows);how.add(ext.toUpperCase()+' 글자')}
-      }else{
-        const url=URL.createObjectURL(new Blob([await f.arrayBuffer()]));const im=new Image();await new Promise((res,rej)=>{im.onload=res;im.onerror=()=>rej(new Error('이미지를 열 수 없어요'));im.src=url});
-        all.push(...parseSchedule(await ocrTokens(prepForOCR(im,0,0,im.naturalWidth,im.naturalHeight))).rows);how.add('사진 글자인식');URL.revokeObjectURL(url);
-      }
-    }
-    busy(null);
-    const m=new Map();for(const r of all){const p=m.get(r.code);if(!p||(!(p.B||p.H||p.T)&&(r.B||r.H||r.T)))m.set(r.code,r)}
-    showReview({rows:[...m.values()].sort((a,b)=>a.code.localeCompare(b.code,'ko',{numeric:true})),lines:[]},[...how].join(', '));
-  }catch(e){busy(null);logErr('일람표 읽기',e);toast(errMsg(e))}
-}
-$('#schedFile').onchange=async e=>{const l=await grabFiles(e.target);if(l.length)readScheduleFiles(l)};
-function showReview(res,how){
-  const rows=res.rows;
-  if(!rows.length){
-    modal('일람표를 찾지 못했어요',`<p class="note">부호(G1, C1, S1 같은)와 치수(400×700, THK210 같은)를 찾지 못했어요. 일람표 부분만 더 좁게 감싸거나, 더 선명한 사진으로 다시 해보세요.</p>${res.lines&&res.lines.length?`<details class="raw"><summary>읽은 글자 보기</summary><pre>${esc(res.lines.map(l=>l.text).join('\n'))}</pre></details>`:''}`,()=>{});return}
-  const ex=new Set(S.lib.map(l=>l.code));
-  $('#modal .box').classList.add('wide');
-  modal(`일람표에서 ${rows.length}개 부재를 찾았어요`,`<p class="note">읽은 방식: ${esc(how)} · 값을 확인하고 틀린 곳은 고친 뒤 추가하세요. <span style="background:#fff8e6;padding:0 4px">노란 줄</span>은 이미 일람표에 있는 부호예요.</p>
-   <div class="rv"><table class="grid"><tr><th><input type="checkbox" id="rvAll" checked></th><th>부호</th><th>종류</th><th>B</th><th>H</th><th>T</th><th>읽은 글자</th></tr>
-   ${rows.map((r,i)=>`<tr class="${ex.has(r.code)?'dup':''}"><td><input type="checkbox" data-i="${i}" ${(r.B||r.H||r.T)?'checked':''}></td><td><input data-i="${i}" data-k="code" value="${esc(r.code)}" style="width:70px"></td><td><select data-i="${i}" data-k="type">${TYPES.map(t=>`<option ${t===r.type?'selected':''}>${t}</option>`).join('')}</select></td>
-   <td><input type="number" data-i="${i}" data-k="B" value="${r.B||''}"></td><td><input type="number" data-i="${i}" data-k="H" value="${r.H||''}"></td><td><input type="number" data-i="${i}" data-k="T" value="${r.T||''}"></td><td class="src">${esc(r.src.join(' · ')||'치수 못 찾음')}${r.shared?'<br><b class="warn">⚠ 다른 부호와 같은 값 — 확인</b>':''}</td></tr>`).join('')}</table></div>
-   <label class="note"><input type="checkbox" id="rvOver" checked> 이미 있는 부호는 새 값으로 바꾸기</label>`,b=>{
-    b.querySelectorAll('[data-k]').forEach(el=>{const r=rows[el.dataset.i];const k=el.dataset.k;r[k]=['B','H','T'].includes(k)?(+el.value||0):el.value.trim()});
-    const over=b.querySelector('#rvOver').checked;let n=0;
-    b.querySelectorAll('input[type=checkbox][data-i]').forEach(c=>{if(!c.checked)return;const r=rows[c.dataset.i];if(!r.code)return;const v={code:r.code,type:r.type,B:r.B,H:r.H,T:r.T,note:'일람표 인식'};const e=S.lib.find(l=>l.code===r.code);if(e){if(over){Object.assign(e,v);n++}}else{S.lib.push(v);n++}});
-    $('#modal .box').classList.remove('wide');const nf=addFloorsFromLib();renderFloors();renderLib();renderCur();refreshDraw();save();toast(`일람표에 ${n}개를 반영했어요`+(nf?` · 층 ${nf}개 추가`:''))});
-  $('#mCancel').addEventListener('click',()=>$('#modal .box').classList.remove('wide'),{once:true});
-  const all=$('#rvAll');if(all)all.onchange=()=>$$('#mBody input[type=checkbox][data-i]').forEach(c=>c.checked=all.checked);
-}
+/* ---------- 저장 ---------- */
+let idb=null;
+function openDB(){return new Promise(res=>{try{const r=indexedDB.open('pour-qty',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{idb=r.result;res(idb)};r.onerror=()=>res(null)}catch(e){res(null)}})}
+function idbPut(k,v){return new Promise(res=>{if(!idb)return res();try{const t=idb.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res}catch(e){res()}})}
+function idbGet(k){return new Promise(res=>{if(!idb)return res(null);try{const q=idb.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>idbPut('state2',JSON.parse(JSON.stringify(S))),300)}
+function saveNow(){clearTimeout(saveT);idbPut('state2',JSON.parse(JSON.stringify(S)))}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});window.addEventListener('pagehide',saveNow);
 
+/* ---------- 일람표 ---------- */
+const libOf=c=>S.lib.find(l=>l.code===c);
+function typeOf(s,code){s=String(s||'').trim();if(/벽|wall/i.test(s))return '벽체';if(/슬래브|slab|계단|stair|기초|footing|매트/i.test(s))return '슬래브';if(/기둥|column/i.test(s))return '기둥';if(/보|beam|girder/i.test(s))return '보';
+  const t=codeType(code||s);return {'기초':'슬래브','계단':'슬래브','기타':'벽체'}[t]||t}
+function dimStr(l){if(!l)return '';if(l.type==='벽체'||l.type==='슬래브')return l.T?`T${l.T}`:'두께 없음';return l.B?`${l.B}×${l.H||l.B}`:'크기 없음'}
+function importRows(rows){rows=rows.filter(r=>r&&r.some(c=>String(c??'').trim()));if(!rows.length)return 0;
+  let hi=-1,m={code:0,type:1,B:2,H:3,T:4};
+  for(let i=0;i<Math.min(6,rows.length);i++){const h=rows[i].map(c=>String(c??'').replace(/\s/g,'').toUpperCase());if(h.some(c=>/부호|CODE|MARK|기호/.test(c))){hi=i;const f=re=>h.findIndex(c=>re.test(c));
+      m={code:f(/부호|CODE|MARK|기호/),type:f(/종류|TYPE|구분|부재/),B:f(/^B$|^B\(|폭|WIDTH/),H:f(/^H$|^H\(|^D$|춤|DEPTH/),T:f(/^T$|^T\(|두께|THK|THICK/),As:f(/^AS|단면적/),steel:h.findIndex(c=>/철골|STEEL/.test(c)&&!/단면적|^AS/.test(c))};break}}
+  let n=0;for(const r of rows.slice(hi+1)){const code=String(r[m.code]??'').trim();if(!code||!/[A-Za-z가-힣]/.test(code))continue;const num=k=>m[k]>=0?(parseFloat(String(r[m[k]]??'').replace(/[^\d.]/g,''))||0):0;
+    const it={code,type:typeOf(m.type>=0?r[m.type]:'',code),B:num('B'),H:num('H'),T:num('T')};const st=m.steel>=0?String(r[m.steel]??'').trim():'';if(st||num('As'))it.As=num('As')||steelArea(st);
+    if(!it.B&&!it.H&&!it.T)continue;const ex=libOf(code);if(ex)Object.assign(ex,it);else S.lib.push(it);n++}
+  return n}
+$('#libIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let n=0;
+  try{if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());n=importRows([['부호','종류','B','H','T','As'],...(Array.isArray(j)?j:j.lib||[]).map(x=>[x.code,x.type,x.B,x.H,x.T,x.As])])}
+    else{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const nm=wb.SheetNames.includes('부재일람표')?['부재일람표']:wb.SheetNames;for(const s of nm)n+=importRows(XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1,raw:false}))}}
+  catch(err){toast('불러오기 실패: '+err.message);return}toast(`부재 ${n}개를 불러왔어요`);renderLib();renderOpts();save()};
+function renderLib(){const bd=$('#libBd');if(!S.lib.length){bd.innerHTML='<p class="note">아직 부재가 없어요. <b>[엑셀 불러오기]</b>로 일람표 엑셀(부호·부재종류·B·H·T 열)을 불러오거나 <b>[+ 추가]</b>로 직접 넣으세요.</p>';return}
+  bd.innerHTML=TYPES.map(t=>{const ls=S.lib.filter(l=>l.type===t);if(!ls.length)return '';const thick=t==='벽체'||t==='슬래브';
+    return `<h3 style="font-size:14px;margin:12px 0 4px"><span class="dot" style="background:${COLOR[t]}"></span>${t} <span class="note">${ls.length}개</span></h3><table class="lib"><tr><th>부호</th>${thick?'<th>두께 T</th>':'<th>B</th><th>H</th>'}<th></th></tr>
+    ${ls.map(l=>{const i=S.lib.indexOf(l);return `<tr><td>${esc(l.code)}</td>${thick?`<td><input type="number" data-i="${i}" data-k="T" value="${l.T||''}"></td>`:`<td><input type="number" data-i="${i}" data-k="B" value="${l.B||''}"></td><td><input type="number" data-i="${i}" data-k="H" value="${l.H||''}"></td>`}<td style="text-align:right"><button class="btn sm dan" data-del="${i}">삭제</button></td></tr>`}).join('')}</table>`}).join('')
+    +`<p class="note" style="margin-top:14px">치수 단위는 mm예요.</p><button class="btn sm dan" id="libClr">일람표 전체 지우기</button>`;
+  $$('#libBd input').forEach(el=>el.onchange=()=>{S.lib[+el.dataset.i][el.dataset.k]=+el.value||0;save();renderAll()});
+  $$('#libBd [data-del]').forEach(b=>b.onclick=()=>{S.lib.splice(+b.dataset.del,1);save();renderLib();renderOpts()});
+  $('#libClr').onclick=()=>modal('일람표 전체 지우기',`<p>부재 ${S.lib.length}개를 모두 지울까요? 이미 그린 물량은 남지만 치수를 잃어요.</p>`,()=>{S.lib=[];save();renderLib();renderAll()},'지우기')}
+function addCode(t,cb){const thick=t==='벽체'||t==='슬래브';
+  modal(`${t} 부호 추가`,`<div class="field"><label>부호</label><input id="aC" placeholder="${{'벽체':'예: CW1','슬래브':'예: S1','기둥':'예: C1','보':'예: G1'}[t]}"></div>
+   ${thick?`<div class="field"><label>두께 T (mm)</label><input id="aT" type="number" inputmode="numeric"></div>`:`<div style="display:flex;gap:8px"><div class="field" style="flex:1"><label>B (mm)</label><input id="aB" type="number" inputmode="numeric"></div><div class="field" style="flex:1"><label>H (mm)</label><input id="aH" type="number" inputmode="numeric"></div></div>`}`,
+   b=>{const v=id=>+(b.querySelector(id)||{}).value||0;const code=b.querySelector('#aC').value.trim();if(!code){toast('부호를 넣어주세요');return false}
+     const it={code,type:t,B:v('#aB'),H:v('#aH'),T:v('#aT')};if(thick?!it.T:!it.B){toast(thick?'두께를 넣어주세요':'B를 넣어주세요');return false}
+     const ex=libOf(code);if(ex)Object.assign(ex,it);else S.lib.push(it);S.cur.code[t]=code;save();renderLib();renderOpts();if(cb)cb(code)},'추가')}
+$('#libAdd').onclick=()=>{modal('어떤 부재를 추가할까요?',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${TYPES.map(t=>`<button class="btn" data-at="${t}" style="padding:14px"><span class="dot" style="background:${COLOR[t]}"></span>${t}</button>`).join('')}</div>`,null);
+  $$('[data-at]').forEach(b=>b.onclick=()=>{addCode(b.dataset.at)})};
+$('#bLib').onclick=()=>{renderLib();sheetOpen('#shLib')};
 
+/* ---------- 계산 ---------- */
+function sheetOf(s){return S.sheets.find(x=>x.id===s.sheetId)}
+function calc(s){const l=libOf(s.code),sh=sheetOf(s),k=sh&&sh.scale||0;const r={q:0,vol:0,f:'',warn:''};
+  if(s.t==='기둥')r.q=1;else if(!k){r.warn='축척 없음';return r}else if(s.t==='슬래브')r.q=polyArea(s.pts)*k*k/1e6;else r.q=polyLen(s.pts)*k/1000;
+  if(!l){r.warn='부호 없음';return r}
+  const h=(+s.h||0)/1000,B=(+l.B||0)/1000,H=(+l.H||+l.B||0)/1000,T=(+l.T||+l.B||0)/1000,As=(+l.As||0)/1e4;
+  if(s.t==='벽체'){if(!T||!h){r.warn=!T?'두께 없음':'높이 없음';return r}r.vol=r.q*T*h;r.f=`${fmt(r.q)}m × ${T} × ${h}`}
+  else if(s.t==='슬래브'){if(!T){r.warn='두께 없음';return r}r.vol=r.q*T;r.f=`${fmt(r.q)}㎡ × ${T}`}
+  else if(s.t==='기둥'){if(!B||!h){r.warn=!B?'크기 없음':'높이 없음';return r}r.vol=B*H*h;r.f=`${B} × ${H} × ${h}`;if(As){r.vol-=As*h;r.f+=` − 철골`}}
+  else if(s.t==='보'){if(!B||!H){r.warn='크기 없음';return r}r.vol=r.q*B*H;r.f=`${fmt(r.q)}m × ${B} × ${H}`;if(As){r.vol-=As*r.q;r.f+=` − 철골`}}
+  r.vol=Math.max(0,r.vol);return r}
 
-/* ---------- 오류 표시 / 진단 ---------- */
-const APP_VER='2026.11.14b';const ERRLOG=[];
-function logErr(where,e){ERRLOG.push(`[${new Date().toLocaleTimeString('ko-KR')}] ${where}: ${(e&&e.name?e.name+' ':'')}${(e&&e.message)||e}`);if(ERRLOG.length>30)ERRLOG.shift()}
-window.addEventListener('error',e=>logErr('스크립트',e.error||e.message));
-window.addEventListener('unhandledrejection',e=>logErr('처리 안 된 오류',e.reason));
-function showSheetErr(sh,msg){const el=$('#sheetErr');if(!sh){el.style.display='none';return}
-  el.innerHTML=`<div style="font-size:15px;font-weight:700;color:var(--ink)">이 도면을 표시하지 못했어요</div><div class="note" style="max-width:420px">${esc(sh.name)} (${esc(sh.kind.toUpperCase())})<br><span class="warn">${esc(msg)}</span></div>
-   <div class="bar" style="justify-content:center"><button class="btn pri" id="seRetry">다시 시도</button><button class="btn" id="seOther">다른 도면 고르기</button><button class="btn danger" id="seDel">이 도면 삭제</button></div>
-   <div class="note">계속 안 되면 <b>☰ 도면 → 진단 정보</b> 화면을 캡처해서 보내주세요</div>`;
-  el.style.display='flex';
-  $('#seRetry').onclick=()=>{delete BG[sh.id];selectSheet(sh.id)};
-  $('#seOther').onclick=()=>{isMobile()?openSheet('left'):$('#fileIn').click()};
-  $('#seDel').onclick=()=>{S.sheets=S.sheets.filter(x=>x.id!==sh.id);S.shapes=S.shapes.filter(x=>x.sheetId!==sh.id);S.zones=S.zones.filter(x=>x.sheetId!==sh.id);S.activeSheet=S.sheets[0]?.id||null;showSheetErr(null);renderSheets();if(S.activeSheet)selectSheet(S.activeSheet);else refreshDraw();save()};
-}
-async function showDiag(){
-  let sw='없음';try{const r=await navigator.serviceWorker?.getRegistration();sw=r?(r.active?'작동 중':'설치 중'):'없음';if(navigator.serviceWorker?.controller)sw+=' (제어 중)'}catch(_){}
-  const sh=curSheet();
-  const txt=[`앱 버전: ${APP_VER}`,`주소: ${location.href}`,`설치형 실행: ${matchMedia('(display-mode: standalone)').matches?'예':'아니오'}`,`기기: ${navigator.userAgent}`,`화면: ${innerWidth}x${innerHeight} @${devicePixelRatio}`,
-    `PDF 엔진: ${typeof pdfjsLib!=='undefined'?'OK':'없음'} / 엑셀: ${typeof XLSX!=='undefined'?'OK':'없음'} / DWG 엔진: ${DWGLIB?'OK':'아직 안 받음'}`,`오프라인 캐시: ${sw}`,`저장소: ${idb?'OK':'불가'}`,
-    `도면 ${S.sheets.length}개: ${S.sheets.map(x=>x.kind+(BG[x.id]?'✓':'✗')).join(', ')}`,`현재 도면: ${sh?sh.name+' ('+sh.kind+')':'-'}`,'--- 최근 오류 ---',...(ERRLOG.length?ERRLOG:['없음'])].join('\n');
-  modal('진단 정보',`<p class="note">이 화면을 캡처해서 보내주시면 원인을 찾을 수 있어요.</p><textarea readonly style="height:260px">${esc(txt)}</textarea>`,()=>{});
-}
+/* ---------- 도면 ---------- */
+const curSheet=()=>S.sheets.find(x=>x.id===S.active);
+async function handleFiles(list){let first=null;
+  for(const f of list){const ext=f.name.split('.').pop().toLowerCase();const data=await f.arrayBuffer();
+    if(/^(xlsx|xls|csv|json)$/.test(ext)){try{const wb=XLSX.read(data,{type:'array'});let n=0;for(const s of wb.SheetNames)n+=importRows(XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1,raw:false}));toast(`일람표 ${n}개를 불러왔어요`);renderOpts();save()}catch(e){toast('엑셀을 읽지 못했어요')}continue}
+    const fid=uid();const kind=ext==='pdf'?'pdf':ext==='dxf'?'dxf':ext==='dwg'?'dwg':'img';FILES[fid]={name:f.name,kind,data};await idbPut('file:'+fid,FILES[fid]);
+    const base=f.name.replace(/\.[^.]+$/,'');
+    try{if(kind==='pdf'){if(!(await ensurePDF()))throw new Error('PDF 엔진을 불러오지 못했어요 (인터넷 확인)');const doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
+        for(let p=1;p<=doc.numPages;p++){const sh={id:uid(),fileId:fid,kind,page:p,name:base+(doc.numPages>1?` (${p}쪽)`:''),scale:null};S.sheets.push(sh);first=first||sh}}
+      else{let parts=null;if(kind!=='img'){busy('도면 읽는 중…');try{parts=await splitCad(fid,base)}catch(e){logErr('split',e)}finally{busy(null)}}
+        for(const o of parts||[{fileId:fid,kind,page:1,name:base}]){const sh={id:uid(),scale:null,...o};S.sheets.push(sh);first=first||sh}
+        if(parts)toast(`도면 ${parts.length}장을 찾았어요 · ◀ ▶로 넘기세요`)}}
+    catch(e){toast('열기 실패: '+errMsg(e))}}
+  save();if(first)selectSheet(first.id)}
+$('#fileIn').onchange=async e=>{const l=await grabFiles(e.target);if(l.length)handleFiles(l)};
+$('#stage').addEventListener('dragover',e=>e.preventDefault());$('#stage').addEventListener('drop',async e=>{e.preventDefault();handleFiles(await grabFiles(e.dataTransfer))});
+async function loadBG(sh){if(BG[sh.id])return BG[sh.id];let F=FILES[sh.fileId];if(!F){F=await idbGet('file:'+sh.fileId);if(F)FILES[sh.fileId]=F}
+  if(!F)throw new Error('도면 파일이 없어요. 다시 열어주세요');
+  if(F.kind==='img'){const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=URL.createObjectURL(new Blob([F.data]))});return BG[sh.id]=im}
+  if(F.kind==='pdf'){if(!(await ensurePDF()))throw new Error('PDF 엔진을 불러오지 못했어요');const doc=await pdfjsLib.getDocument({data:F.data.slice(0)}).promise;const pg=await doc.getPage(sh.page);
+    const v0=pg.getViewport({scale:1});const sc=fitScale(v0.width,v0.height,4);const vp=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;return BG[sh.id]=c}
+  const r=renderOut(await cadOut(sh.fileId,F),sh.crop);if(!r)throw new Error('도면에서 도형을 찾지 못했어요');if(!sh.scale){sh.scale=r.mmPerPx;save()}
+  DXFTXT[sh.id]=r.texts;CADT[sh.id]=r.tf;return BG[sh.id]=r.canvas}
+async function selectSheet(id){S.active=id;draft=null;hidePop();renderAll();const sh=curSheet();if(!sh)return;
+  try{busy('도면 여는 중…');await loadBG(sh)}catch(e){busy(null);toast(errMsg(e));return}busy(null);if(S.active!==id)return;fit();renderAll();save();
+  if(!sh.scale&&S.cur.t!=='이동')askScale()}
+function pageSheet(d){const i=S.sheets.findIndex(x=>x.id===S.active),j=i+d;if(j<0||j>=S.sheets.length)return;selectSheet(S.sheets[j].id)}
+$('#pgP').onclick=()=>pageSheet(-1);$('#pgX').onclick=()=>pageSheet(1);
+$('#pgN').onclick=()=>{const sh=curSheet();if(!sh)return;
+  modal('도면',`<div style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto">${S.sheets.map((x,i)=>`<button class="btn" data-go="${x.id}" style="text-align:left;${x.id===S.active?'border-color:var(--ink);font-weight:700':''}">${i+1}. ${esc(x.name)} <span class="note">${S.shapes.filter(s=>s.sheetId===x.id).length||''}</span></button>`).join('')}</div>
+   <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="scRe">이 도면 축척 다시 잡기</button><button class="btn sm dan" id="shDel">이 도면 닫기</button></div>
+   <p class="note">축척: ${sh.scale?`1px = ${fmt(sh.scale,2)}mm${sh.kind==='dxf'||sh.kind==='dwg'?' (CAD 자동)':''}`:'아직 없음'}</p>`,null);
+  $$('[data-go]').forEach(b=>b.onclick=()=>{$('#modal').classList.remove('on');selectSheet(b.dataset.go)});
+  $('#scRe').onclick=()=>{$('#modal').classList.remove('on');askScale(true)};
+  $('#shDel').onclick=()=>{const n=S.shapes.filter(s=>s.sheetId===sh.id).length;modal('도면 닫기',`<p><b>${esc(sh.name)}</b>을(를) 닫을까요?${n?` 이 도면에 그린 물량 ${n}개도 지워져요.`:''}</p>`,()=>{S.shapes=S.shapes.filter(s=>s.sheetId!==sh.id);S.sheets=S.sheets.filter(x=>x!==sh);delete BG[sh.id];S.active=null;save();if(S.sheets[0])selectSheet(S.sheets[0].id);else renderAll()},'닫기')}};
+function askScale(force){const sh=curSheet();if(!sh||(sh.scale&&!force))return;scaleDraft={pts:[]};draft=null;
+  setDrawBar(true,'축척 잡기: 도면에서 길이를 아는 두 점(예: 치수선 양 끝)을 찍으세요');draw()}
 
-/* ---------- 원드라이브 직접 연결 (Microsoft Graph, PKCE) ---------- */
-const OD_DEFAULT_CID='';   // 앱 등록 후 받은 클라이언트 ID
-const OD_SCOPES='Files.Read.All User.Read offline_access';
-const OD_AUTH='https://login.microsoftonline.com/common/oauth2/v2.0';
-const OD_EXT=/\.(pdf|dwg|dxf|jpe?g|png|webp)$/i;
-const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(_){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(_){}}};
-const odCid=()=>ls.get('od.cid')||OD_DEFAULT_CID;
-const odRedirect=()=>location.origin+location.pathname.replace(/index\.html$/,'');
-const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const rnd=n=>b64u(crypto.getRandomValues(new Uint8Array(n)));
-async function odLogin(intent){
-  if(!odCid()){odSetup(intent);return}
-  if(!(window.crypto&&crypto.subtle)){toast('이 화면에서는 원드라이브 로그인을 쓸 수 없어요 (https 주소의 앱에서 사용)');return}
-  const verifier=rnd(48),state=rnd(16);
-  const challenge=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
-  ls.set('od.pending',{verifier,state,intent,t:Date.now()});
-  const q=new URLSearchParams({client_id:odCid(),response_type:'code',redirect_uri:odRedirect(),response_mode:'query',scope:OD_SCOPES,code_challenge:challenge,code_challenge_method:'S256',state,prompt:'select_account'});
-  location.href=`${OD_AUTH}/authorize?${q}`;
-}
-async function odTokenReq(params){
-  const r=await fetch(`${OD_AUTH}/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:odCid(),scope:OD_SCOPES,...params})});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok||!j.access_token)throw new Error(j.error_description||j.error||('로그인 실패 '+r.status));
-  ls.set('od.tok',{at:j.access_token,rt:j.refresh_token||(ls.get('od.tok')||{}).rt,exp:Date.now()+(j.expires_in||3600)*1000});
-}
-async function odHandleRedirect(){
-  const u=new URL(location.href);const P=u.searchParams;
-  if(!P.has('code')&&!P.has('error'))return false;
-  const pend=ls.get('od.pending');
-  try{history.replaceState(null,'',odRedirect())}catch(_){}
-  if(P.has('error')){modal('원드라이브 로그인 실패',`<p class="note">${esc(P.get('error_description')||P.get('error'))}</p><p class="note">회사(학교) 계정이면 관리자 승인이 필요할 수 있어요.</p>`,()=>{});return true}
-  if(!pend||pend.state!==P.get('state')){toast('로그인 정보가 맞지 않아요. 다시 시도해주세요');return true}
-  try{busy('원드라이브 로그인 중…');await odTokenReq({grant_type:'authorization_code',code:P.get('code'),redirect_uri:odRedirect(),code_verifier:pend.verifier});busy(null);ls.set('od.pending',null);odBrowse(pend.intent||'lib')}
-  catch(e){busy(null);modal('원드라이브 로그인 실패',`<p class="note">${esc(e.message)}</p>`,()=>{})}
-  return true;
-}
-async function odToken(intent){
-  const t=ls.get('od.tok');
-  if(t&&t.at&&t.exp>Date.now()+60000)return t.at;
-  if(t&&t.rt){try{await odTokenReq({grant_type:'refresh_token',refresh_token:t.rt});return ls.get('od.tok').at}catch(_){}}
-  ls.set('od.tok',null);await odLogin(intent);throw new Error('LOGIN');
-}
-async function gget(path,intent){
-  let at=await odToken(intent);
-  const url=path.startsWith('http')?path:'https://graph.microsoft.com/v1.0'+path;
-  let r=await fetch(url,{headers:{Authorization:'Bearer '+at}});
-  if(r.status===401){const t=ls.get('od.tok');if(t){t.exp=0;ls.set('od.tok',t)}at=await odToken(intent);r=await fetch(url,{headers:{Authorization:'Bearer '+at}})}
-  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error((j.error&&j.error.message)||('원드라이브 오류 '+r.status))}
-  return r.json();
-}
-function odNorm(it){const r=it.remoteItem||it;return {id:r.id,driveId:(r.parentReference||{}).driveId||(it.parentReference||{}).driveId,name:it.name||r.name,folder:!!(r.folder||it.folder),size:r.size||it.size||0,mod:it.lastModifiedDateTime||r.lastModifiedDateTime}}
-async function odList(path,intent){let j=await gget(path,intent),items=[...(j.value||[])];for(let n=0;j['@odata.nextLink']&&n<5;n++){j=await gget(j['@odata.nextLink'],intent);items.push(...(j.value||[]))}return items.map(odNorm)}
-const fmtSize=b=>b>1048576?(b/1048576).toFixed(1)+'MB':b>1024?Math.round(b/1024)+'KB':b+'B';
-let OD={mode:'root',stack:[],sel:new Map(),intent:'lib'};
-function odBrowse(intent){
-  if(!odCid()){odSetup(intent);return}
-  OD.intent=intent;OD.sel=new Map();
-  const last=ls.get('od.last');if(last&&last.stack&&last.stack.length&&OD.mode!=='search'){OD.mode='root';OD.stack=last.stack}
-  $('#modal .box').classList.add('wide');
-  modal('원드라이브에서 '+(intent==='draw'?'도면 열기':'일람표 읽기'),`
-    <div class="odbar"><button class="btn sm" data-m="root">내 파일</button><button class="btn sm" data-m="recent">최근</button><button class="btn sm" data-m="shared">공유받은 파일</button>
-      <input id="odQ" class="btn sm" placeholder="파일 이름 검색" style="flex:1;min-width:120px;text-align:left"><button class="btn sm" id="odGo">검색</button></div>
-    <div class="odpath" id="odPath"></div><div class="odlist" id="odList"><div class="oditem dis">불러오는 중…</div></div>
-    <div class="bar" style="margin:8px 0 0;justify-content:space-between"><span class="note" id="odSelN">파일을 눌러 선택하세요 (PDF·DWG·DXF·사진)</span><span><button class="btn sm" id="odOut">로그아웃</button> <button class="btn sm" id="odSet">설정</button></span></div>
-    <div class="bar" style="margin:6px 0 0"><label class="note"><input type="radio" name="odI" value="lib" ${intent!=='draw'?'checked':''}> 부재 일람표로 읽기</label><label class="note"><input type="radio" name="odI" value="draw" ${intent==='draw'?'checked':''}> 도면으로 열기 (구획용)</label></div>`,
-    ()=>{const ch=[...OD.sel.values()];if(!ch.length){toast('파일을 선택하세요');return false}OD.intent=document.querySelector('input[name=odI]:checked').value;$('#modal .box').classList.remove('wide');odOpen(ch,OD.intent)});
-  $('#mOk').textContent='선택한 파일 열기';
-  $('#mCancel').addEventListener('click',()=>{$('#modal .box').classList.remove('wide');$('#mOk').textContent='확인'},{once:true});
-  $$('.odbar [data-m]').forEach(b=>b.onclick=()=>{OD.mode=b.dataset.m;OD.stack=[];odRender()});
-  $('#odGo').onclick=()=>{const q=$('#odQ').value.trim();if(!q)return;OD.mode='search';OD.q=q;OD.stack=[];odRender()};
-  $('#odQ').onkeydown=e=>{if(e.key==='Enter'){e.stopPropagation();e.preventDefault();$('#odGo').click()}};
-  $('#odOut').onclick=()=>{ls.set('od.tok',null);ls.set('od.last',null);$('#modal').classList.remove('on');$('#modal .box').classList.remove('wide');$('#mOk').textContent='확인';toast('원드라이브에서 로그아웃했어요')};
-  $('#odSet').onclick=()=>{$('#modal .box').classList.remove('wide');$('#mOk').textContent='확인';odSetup(intent)};
-  odRender();
-}
-async function odRender(){
-  $$('.odbar [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===OD.mode&&!OD.stack.length));
-  const L=$('#odList'),P=$('#odPath');if(!L)return;
-  const top={root:'내 파일',recent:'최근',shared:'공유받은 파일',search:`검색: ${OD.q||''}`}[OD.mode];
-  P.innerHTML=[`<a data-k="-1">${esc(top)}</a>`,...OD.stack.map((f,i)=>`<a data-k="${i}">${esc(f.name)}</a>`)].join(' › ');
-  P.querySelectorAll('a').forEach(a=>a.onclick=()=>{OD.stack=OD.stack.slice(0,+a.dataset.k+1);odRender()});
-  L.innerHTML='<div class="oditem dis">불러오는 중…</div>';
-  let items;
-  try{
-    const cur=OD.stack[OD.stack.length-1];const sel='?$top=200';
-    if(cur)items=await odList(`/drives/${cur.driveId}/items/${cur.id}/children${sel}`,OD.intent);
-    else if(OD.mode==='recent')items=await odList('/me/drive/recent',OD.intent);
-    else if(OD.mode==='shared')items=await odList('/me/drive/sharedWithMe',OD.intent);
-    else if(OD.mode==='search')items=await odList(`/me/drive/root/search(q='${encodeURIComponent(OD.q.replace(/'/g,"''"))}')`,OD.intent);
-    else items=await odList('/me/drive/root/children'+sel,OD.intent);
-  }catch(e){if(e.message==='LOGIN')return;L.innerHTML=`<div class="oditem dis">${esc(e.message)}</div>`;return}
-  if(OD.mode==='root')ls.set('od.last',{stack:OD.stack});
-  items.sort((a,b)=>(b.folder-a.folder)||a.name.localeCompare(b.name,'ko',{numeric:true}));
-  if(!items.length){L.innerHTML='<div class="oditem dis">비어 있어요</div>';return}
-  L.innerHTML=items.map((it,i)=>{const ok=it.folder||OD_EXT.test(it.name);return `<div class="oditem ${ok?'':'dis'} ${OD.sel.has(it.id)?'sel':''}" data-i="${i}"><span>${it.folder?'📁':OD.sel.has(it.id)?'☑':'📄'}</span><span class="nm">${esc(it.name)}</span><span class="sz">${it.folder?'':fmtSize(it.size)}</span></div>`}).join('');
-  L.querySelectorAll('.oditem[data-i]').forEach(d=>d.onclick=()=>{const it=items[+d.dataset.i];
-    if(it.folder){OD.stack.push(it);odRender();return}
-    if(!OD_EXT.test(it.name))return;
-    if(OD.sel.has(it.id))OD.sel.delete(it.id);else OD.sel.set(it.id,it);
-    d.classList.toggle('sel');d.firstElementChild.textContent=OD.sel.has(it.id)?'☑':'📄';
-    $('#odSelN').textContent=OD.sel.size?`${OD.sel.size}개 선택됨`:'파일을 눌러 선택하세요 (PDF·DWG·DXF·사진)'});
-}
-async function odDownload(it,intent){
-  const meta=await gget(`/drives/${it.driveId}/items/${it.id}`,intent);
-  const url=meta['@microsoft.graph.downloadUrl'];
-  let r;
-  if(url)r=await fetch(url);else{const at=await odToken(intent);r=await fetch(`https://graph.microsoft.com/v1.0/drives/${it.driveId}/items/${it.id}/content`,{headers:{Authorization:'Bearer '+at}})}
-  if(!r.ok)throw new Error('내려받기 실패 '+r.status);
-  const total=+r.headers.get('content-length')||it.size||0;
-  if(!r.body||!r.body.getReader){return await r.arrayBuffer()}
-  const rd=r.body.getReader();const parts=[];let got=0;
-  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;busy(`${it.name} 받는 중… ${total?Math.round(got/total*100)+'%':fmtSize(got)}`)}
-  const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out.buffer;
-}
-async function odOpen(list,intent){
-  const files=[];
-  try{for(const it of list){busy(`${it.name} 받는 중…`);const buf=await odDownload(it,intent);files.push({name:it.name,size:buf.byteLength,arrayBuffer:()=>Promise.resolve(buf.slice(0))})}}
-  catch(e){busy(null);if(e.message!=='LOGIN')toast(errMsg(e));return}
-  busy(null);$('#mOk').textContent='확인';
-  if(intent==='draw'){$$('nav.tabs button').find(b=>b.dataset.tab==='draw').click();handleFiles(files)}
-  else{$$('nav.tabs button').find(b=>b.dataset.tab==='lib').click();readScheduleFiles(files)}
-}
-function odSetup(intent){
-  modal('원드라이브 연결 설정',`<p class="note">원드라이브를 연결하려면 마이크로소프트에 이 앱을 한 번 등록해서 받은 <b>애플리케이션(클라이언트) ID</b>가 필요해요.</p>
-    <div class="field"><label>애플리케이션(클라이언트) ID</label><input id="odCid" placeholder="예: 1a2b3c4d-...." value="${esc(ls.get('od.cid')||OD_DEFAULT_CID)}"></div>
-    <p class="note">등록할 때 <b>리디렉션 URI</b>(단일 페이지 애플리케이션)에 아래 주소를 넣어야 해요:<br><code style="user-select:all;word-break:break-all">${esc(odRedirect())}</code></p>`,
-    b=>{const v=b.querySelector('#odCid').value.trim();if(v&&!/^[0-9a-f-]{36}$/i.test(v)){toast('ID 형식이 맞지 않아요 (36자리)');return false}ls.set('od.cid',v||null);ls.set('od.tok',null);if(v)setTimeout(()=>odBrowse(intent),50)});
-}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-od]');if(b){e.preventDefault();if(isMobile())closeSheets();odBrowse(b.dataset.od)}});
+/* ---------- 화면 ---------- */
+const cv=$('#cv'),ctx=cv.getContext('2d');
+function resize(){const r=$('#stage').getBoundingClientRect();DPR=window.devicePixelRatio||1;cv.width=r.width*DPR;cv.height=r.height*DPR;draw()}
+window.addEventListener('resize',resize);
+function fit(){const bg=BG[S.active];if(!bg)return;const r=$('#stage').getBoundingClientRect();const top=S.sheets.length?50:8;const z=Math.min(r.width/bg.width,(r.height-top-8)/bg.height)*0.96;view={z,x:(r.width-bg.width*z)/2,y:top+(r.height-top-bg.height*z)/2};draw()}
+const toW=p=>[(p[0]-view.x)/view.z,(p[1]-view.y)/view.z];
+function draw(){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,cv.width,cv.height);const sh=curSheet();const bg=sh&&BG[sh.id];$('#empty').style.display=bg?'none':'flex';if(!bg)return;
+  ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.z,view.z);ctx.imageSmoothingEnabled=view.z<2;ctx.drawImage(bg,0,0);const lw=2.5/view.z,fs=13/view.z;
+  for(const s of S.shapes.filter(x=>x.sheetId===sh.id)){const col=COLOR[s.t],sel=s.id===popId;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=sel?lw*2:lw;
+    if(s.t==='기둥'){const p=s.pts[0];ctx.beginPath();ctx.arc(p[0],p[1],(sel?9:6)/view.z,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5/view.z;ctx.stroke();continue}
+    ctx.beginPath();s.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(s.t==='슬래브'){ctx.closePath();ctx.globalAlpha=sel?.35:.2;ctx.fill();ctx.globalAlpha=1}ctx.stroke();
+    const c=calc(s);const at=s.t==='슬래브'?centroid(s.pts):[(s.pts[0][0]+s.pts[s.pts.length-1][0])/2,(s.pts[0][1]+s.pts[s.pts.length-1][1])/2];const txt=`${s.code||'?'} ${c.warn?'⚠':fmt(c.vol)+'m³'}`;
+    ctx.font=`600 ${fs}px system-ui,sans-serif`;const w=ctx.measureText(txt).width;ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(at[0]-w/2-3/view.z,at[1]-fs*.85,w+6/view.z,fs*1.25);ctx.fillStyle=c.warn?'#b45309':col;ctx.fillText(txt,at[0]-w/2,at[1]+fs*.25)}
+  const d=draft||scaleDraft;if(d&&d.pts.length){const col=scaleDraft?'#111':COLOR[S.cur.t];ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw;ctx.setLineDash([8/view.z,5/view.z]);
+    ctx.beginPath();d.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(d.hover)ctx.lineTo(d.hover[0],d.hover[1]);ctx.stroke();ctx.setLineDash([]);
+    d.pts.forEach((p,i)=>{ctx.beginPath();ctx.arc(p[0],p[1],(i===0&&draft&&draft.t==='슬래브'&&d.pts.length>2?9:5)/view.z,0,7);ctx.fill()})}
+  ctx.restore()}
 
-/* ---------- 다른 앱에서 '공유'로 받은 파일 ---------- */
-async function receiveShared(){
-  if(!/[?&]share=1/.test(location.search)||!('caches' in window))return;
-  try{history.replaceState(null,'',location.pathname)}catch(_){}
-  let files=[];
-  try{const c=await caches.open('pour-share');for(const req of await c.keys()){const r=await c.match(req);const buf=await r.arrayBuffer();const name=decodeURIComponent(r.headers.get('x-name')||'shared');files.push({name,size:buf.byteLength,arrayBuffer:()=>Promise.resolve(buf.slice(0))})}await caches.delete('pour-share')}catch(e){toast('공유받은 파일을 읽지 못했어요');return}
-  if(!files.length){toast('공유받은 파일이 없어요');return}
-  modal('공유받은 파일',`<p class="note"><b>${files.map(f=>esc(f.name)).join('<br>')}</b><br><br>어떻게 열까요?</p><div class="bar" style="margin:4px 0 0"><button class="btn acc" id="shSched">부재 일람표로 읽기</button><button class="btn pri" id="shDraw">도면으로 열기 (구획용)</button></div>`,()=>{});
-  $('#mOk').style.display='none';
-  const close=()=>{$('#modal').classList.remove('on');$('#mOk').style.display=''};
-  $('#mCancel').addEventListener('click',()=>{$('#mOk').style.display=''},{once:true});
-  $('#shSched').onclick=()=>{close();$$('nav.tabs button').find(b=>b.dataset.tab==='lib').click();readScheduleFiles(files)};
-  $('#shDraw').onclick=()=>{close();$$('nav.tabs button').find(b=>b.dataset.tab==='draw').click();handleFiles(files)};
-}
-/* ---------- 모바일 ---------- */
-function isMobile(){return window.matchMedia('(max-width:900px)').matches}
-let sheetOpenedAt=0;
-function openSheet(w){closeSheets();sheetOpenedAt=Date.now();(w==='left'?$('#leftPane'):$('#rightPane')).classList.add('open');$('#backdrop').classList.add('on')}
-function closeSheets(){$('#leftPane').classList.remove('open');$('#rightPane').classList.remove('open');$('#backdrop').classList.remove('on')}
-$('#backdrop').onclick=()=>{if(Date.now()-sheetOpenedAt>450)closeSheets()};$$('[data-close]').forEach(b=>b.onclick=closeSheets);
-$('#mSheets').onclick=()=>openSheet('left');$('#mProps').onclick=()=>openSheet('right');
-$('#mCode').onchange=e=>{S.cur.code=e.target.value;renderCur();save();suggestTool()};
-$('#mFloor').onchange=e=>{S.cur.floor=e.target.value;renderCur();save()};
-function updateDraftBar(){const on=!!(draft&&draft.kind!=='rect'&&draft.pts.length);$('#draftBar').classList.toggle('on',on);
-  if(on){const need={poly:3,line:2,count:1}[draft.kind]||2;$('#dDone').disabled=draft.scale||draft.pts.length<need;$('#dDone').style.display=draft.scale?'none':'';$('#dDone').textContent=draft.kind==='count'?`완료 (${draft.pts.length}개)`:'완료'}}
-$('#dUndo').onclick=()=>{if(draft){draft.pts.pop();if(!draft.pts.length)draft=null;liveMeasure();draw()}};
-$('#dCancel').onclick=()=>{draft=null;$('#hintR').textContent='';draw();setHint(hintFor(tool))};
-$('#dDone').onclick=()=>finishDraft();
+/* ---------- 입력 (터치·마우스) ---------- */
+const ptrs=new Map();let g=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];g={pinch:true,d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],v:{...view}}}
+  else if(ptrs.size===1)g={s:[e.offsetX,e.offsetY],v:{...view},moved:false}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)){const d=draft||scaleDraft;if(d&&d.pts.length&&e.pointerType==='mouse'){d.hover=toW([e.offsetX,e.offsetY]);liveMsg();draw()}return}
+  ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);if(!g)return;
+  if(g.pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];const z=Math.min(40,Math.max(.02,g.v.z*d/g.d));
+    view={z,x:m[0]-(g.m[0]-g.v.x)*z/g.v.z,y:m[1]-(g.m[1]-g.v.y)*z/g.v.z};draw();return}
+  if(!g.pinch){const dx=e.offsetX-g.s[0],dy=e.offsetY-g.s[1];if(!g.moved&&Math.hypot(dx,dy)>8){g.moved=true;hidePop()}if(g.moved){view.x=g.v.x+dx;view.y=g.v.y+dy;draw()}}});
+const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(g&&!g.pinch&&!g.moved&&ptrs.size===0)tap(toW([e.offsetX,e.offsetY]),e);if(ptrs.size===0)g=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(!ptrs.size)g=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(-e.deltaY*0.0015);const z=Math.min(40,Math.max(.02,view.z*f));view={z,x:e.offsetX-(e.offsetX-view.x)*z/view.z,y:e.offsetY-(e.offsetY-view.y)*z/view.z};draw()},{passive:false});
+cv.addEventListener('dblclick',()=>{if(draft)finish()});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='Enter')finish();if(e.key==='Escape'){draft=null;scaleDraft=null;setDrawBar(false);draw()}if(e.key==='Backspace'&&draft){undoPt();e.preventDefault()}
+  if(e.key==='PageDown'||e.key===']')pageSheet(1);if(e.key==='PageUp'||e.key==='[')pageSheet(-1)});
+const near=(a,b,px=14)=>Math.hypot(a[0]-b[0],a[1]-b[1])*view.z<px;
+function tap(w,e){const sh=curSheet();if(!sh||!BG[sh.id])return;
+  if(scaleDraft){scaleDraft.pts.push(w);if(scaleDraft.pts.length<2){setDrawBar(true,'두 번째 점을 찍으세요');draw();return}
+    const [a,b]=scaleDraft.pts;const px=Math.hypot(b[0]-a[0],b[1]-a[1]);draw();
+    modal('축척',`<div class="field"><label>방금 찍은 두 점 사이의 실제 길이 (mm)</label><input id="scL" type="number" inputmode="numeric" placeholder="예: 6000"></div>`,bb=>{const L=+bb.querySelector('#scL').value;if(!L)return false;sh.scale=L/px;scaleDraft=null;setDrawBar(false);save();renderAll();toast('축척을 잡았어요')});
+    $('#mC').onclick=()=>{$('#modal').classList.remove('on');scaleDraft=null;setDrawBar(false);draw()};return}
+  const t=S.cur.t;if(t==='이동'){const s=hit(w);if(s)showPop(s,e);else hidePop();return}
+  if(!sh.scale&&t!=='기둥'){askScale();return}
+  if(!S.cur.code[t]||!libOf(S.cur.code[t])){addCode(t,()=>tap(w,e));return}
+  if((t==='벽체'||t==='기둥')&&!(+S.cur.h[t])){toast('높이(mm)를 먼저 넣어주세요');$('#hgt').focus();return}
+  if(t==='기둥'){const s={id:uid(),sheetId:sh.id,t,pts:[w],code:S.cur.code[t],h:+S.cur.h[t]};S.shapes.push(s);lastCols.push(s.id);save();renderAll();
+    setDrawBar(true,`${s.code} 기둥 ${lastCols.length}개 찍음 · ${fmt(calc(s).vol*lastCols.length)} m³`);return}
+  if(!draft)draft={t,pts:[]};
+  if(draft.pts.length){const last=draft.pts[draft.pts.length-1];if(near(w,last)){finish();return}if(t==='슬래브'&&draft.pts.length>2&&near(w,draft.pts[0],18)){finish();return}}
+  draft.pts.push(w);draft.hover=null;liveMsg();draw()}
+let lastCols=[];
+function liveMsg(){if(!draft){return}const sh=curSheet();const k=sh&&sh.scale||0;const P=draft.hover?[...draft.pts,draft.hover]:draft.pts;
+  const m=draft.t==='슬래브'?(P.length>2?`면적 ${fmt(polyArea(P)*k*k/1e6)}㎡`:'')+' · 꼭짓점을 차례로 찍고 [완료]':`길이 ${fmt(polyLen(P)*k/1000)}m · 꺾이는 점을 찍고 [완료]`;setDrawBar(true,m)}
+function finish(){if(!draft){setDrawBar(false);lastCols=[];return}const t=draft.t;const need=t==='슬래브'?3:2;
+  if(draft.pts.length<need){toast(t==='슬래브'?'꼭짓점을 3개 이상 찍어주세요':'두 점 이상 찍어주세요');return}
+  const s={id:uid(),sheetId:S.active,t,pts:draft.pts,code:S.cur.code[t],h:t==='벽체'?+S.cur.h[t]:0};S.shapes.push(s);draft=null;setDrawBar(false);save();renderAll();
+  const c=calc(s);toast(`${s.code} ${t} ${c.warn||fmt(c.vol)+' m³'}`)}
+function undoPt(){if(draft){draft.pts.pop();if(!draft.pts.length){draft=null;setDrawBar(false)}else liveMsg();draw();return}
+  if(scaleDraft){scaleDraft.pts.pop();draw();return}
+  if(lastCols.length){const id=lastCols.pop();S.shapes=S.shapes.filter(s=>s.id!==id);save();renderAll();if(lastCols.length)setDrawBar(true,`기둥 ${lastCols.length}개 찍음`);else setDrawBar(false)}}
+$('#dUndo').onclick=undoPt;$('#dDone').onclick=finish;
+function setDrawBar(on,msg){$('#draw').style.display=on?'flex':'none';if(msg)$('#drawMsg').textContent=msg;$('#dDone').style.display=scaleDraft?'none':''}
+function hit(w){const tol=14/view.z;const ss=S.shapes.filter(s=>s.sheetId===S.active).reverse();
+  return ss.find(s=>s.t==='기둥'&&Math.hypot(s.pts[0][0]-w[0],s.pts[0][1]-w[1])<tol)||ss.find(s=>(s.t==='벽체'||s.t==='보')&&s.pts.some((p,i)=>i&&segD(w,s.pts[i-1],p)<tol))||ss.find(s=>s.t==='슬래브'&&inPoly(w,s.pts))}
+
+/* ---------- 고치기 팝업 ---------- */
+function showPop(s,e){popId=s.id;draw();const c=calc(s);const P=$('#pop');const opts=S.lib.filter(l=>l.type===s.t);
+  P.innerHTML=`<div style="display:flex;align-items:center"><span class="dot" style="background:${COLOR[s.t]}"></span><b>${s.t}</b><span style="margin-left:auto;font-weight:700">${c.warn?'⚠ '+c.warn:fmt(c.vol)+' m³'}</span></div>
+   <div class="note" style="margin-top:2px">${c.f?esc(c.f):s.t==='기둥'?'1개':fmt(c.q)+(s.t==='슬래브'?'㎡':'m')}</div>
+   <div class="r"><select id="pC">${opts.map(l=>`<option ${l.code===s.code?'selected':''}>${esc(l.code)}</option>`).join('')}${opts.some(l=>l.code===s.code)?'':`<option selected>${esc(s.code||'')}</option>`}</select>${s.t==='벽체'||s.t==='기둥'?`<input id="pH" type="number" inputmode="numeric" value="${s.h||''}" placeholder="높이">`:''}</div>
+   <div class="r"><button class="btn sm dan" id="pD">삭제</button><button class="btn sm" id="pX" style="margin-left:auto">닫기</button></div>`;
+  const r=$('#stage').getBoundingClientRect();let x=(e&&e.offsetX||r.width/2)+12,y=(e&&e.offsetY||r.height/2)+12;x=Math.min(x,r.width-260);y=Math.min(y,r.height-150);P.style.left=Math.max(6,x)+'px';P.style.top=Math.max(6,y)+'px';P.style.display='block';
+  $('#pC').onchange=ev=>{s.code=ev.target.value;save();renderAll();showPop(s,e)};const ph=$('#pH');if(ph)ph.onchange=ev=>{s.h=+ev.target.value||0;save();renderAll();showPop(s,e)};
+  $('#pD').onclick=()=>{S.shapes=S.shapes.filter(x=>x!==s);hidePop();save();renderAll()};$('#pX').onclick=hidePop}
+function hidePop(){$('#pop').style.display='none';if(popId){popId=null;draw()}}
+
+/* ---------- 아래 막대 ---------- */
+$$('.types button').forEach(b=>b.onclick=()=>{finish();S.cur.t=b.dataset.t;hidePop();save();renderOpts();const sh=curSheet();if(sh&&!sh.scale&&S.cur.t!=='이동'&&S.cur.t!=='기둥')askScale()});
+function renderOpts(){const t=S.cur.t;$$('.types button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));const o=$('#opts');
+  if(t==='이동'){o.style.display='none';return}o.style.display='flex';const ls=S.lib.filter(l=>l.type===t);
+  if(!libOf(S.cur.code[t])||libOf(S.cur.code[t]).type!==t)S.cur.code[t]=(ls[0]||{}).code||'';
+  $('#code').innerHTML=ls.map(l=>`<option value="${esc(l.code)}" ${l.code===S.cur.code[t]?'selected':''}>${esc(l.code)} · ${dimStr(l)}</option>`).join('')+`<option value="__add">${ls.length?'+ 부호 추가…':t+' 부호 추가…'}</option>`;
+  if(!ls.length)$('#code').value='__add';
+  const hh=t==='벽체'||t==='기둥';$('#hgt').style.display=hh?'':'none';if(hh)$('#hgt').value=S.cur.h[t]||''}
+$('#code').onchange=e=>{const t=S.cur.t;if(e.target.value==='__add'){addCode(t);renderOpts();return}S.cur.code[t]=e.target.value;save()};
+$('#hgt').oninput=e=>{S.cur.h[S.cur.t]=+e.target.value||0;save()};
+function renderAll(){const sh=curSheet();const n=S.sheets.length;$('#pager').style.display=n?'flex':'none';
+  if(sh){const i=S.sheets.indexOf(sh);$('#pgN').textContent=`${n>1?(i+1)+'/'+n+' · ':''}${sh.name}`;$('#pgP').style.visibility=n>1?'':'hidden';$('#pgX').style.visibility=n>1?'':'hidden';$('#pgP').disabled=i<=0;$('#pgX').disabled=i>=n-1}
+  const tot=S.shapes.reduce((a,s)=>a+calc(s).vol,0),here=S.shapes.filter(s=>s.sheetId===S.active);
+  $('#sumL').textContent=`이 도면 ${here.length}개 · 전체 ${S.shapes.length}개`;$('#sumV').textContent=fmt(tot);draw()}
+
+/* ---------- 집계 ---------- */
+function summary(){const rows=[];for(const t of TYPES){const ss=S.shapes.filter(s=>s.t===t);if(!ss.length)continue;const codes=[...new Set(ss.map(s=>s.code))].sort((a,b)=>String(a).localeCompare(String(b),'ko',{numeric:true}));
+    const items=codes.map(c=>{const xs=ss.filter(s=>s.code===c);const cs=xs.map(calc);return {code:c,l:libOf(c),n:xs.length,q:cs.reduce((a,x)=>a+x.q,0),vol:cs.reduce((a,x)=>a+x.vol,0),warn:cs.filter(x=>x.warn).length}});
+    rows.push({t,items,vol:items.reduce((a,x)=>a+x.vol,0)})}return rows}
+function renderSum(){const R=summary();const tot=R.reduce((a,r)=>a+r.vol,0);const bd=$('#sumBd');
+  if(!R.length){bd.innerHTML='<p class="note">아직 그린 물량이 없어요.</p>';return}
+  bd.innerHTML=`<table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">체적(m³)</th></tr>
+   ${R.map(r=>r.items.map((x,i)=>`<tr><td>${i?'':`<span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}`}</td><td>${esc(x.code)} <span class="note">${dimStr(x.l)}</span>${x.warn?` <span style="color:#b45309" title="치수·높이·축척 확인">⚠${x.warn}</span>`:''}</td><td class="n">${r.t==='기둥'?x.n+'개':fmt(x.q)+(r.t==='슬래브'?'㎡':'m')}</td><td class="n">${fmt(x.vol,3)}</td></tr>`).join('')+`<tr class="sub"><td colspan="3">${r.t} 소계</td><td class="n">${fmt(r.vol,3)}</td></tr>`).join('')}
+   <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
+   <p class="note" style="margin-top:12px">⚠ 표시는 두께·크기·높이·축척이 없어 0으로 계산된 항목이에요. 도면에서 [이동]으로 눌러 고칠 수 있어요.</p>
+   <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button>`;
+  $('#allClr').onclick=()=>modal('전체 지우기',`<p>그린 물량 ${S.shapes.length}개를 모두 지울까요? 도면과 일람표는 남아요.</p>`,()=>{S.shapes=[];save();renderAll();renderSum()},'지우기')}
+$('#bSum').onclick=()=>{finish();renderSum();sheetOpen('#shSum')};
+$('#xlsx').onclick=async()=>{if(typeof XLSX==='undefined'){toast('엑셀 엔진을 불러오지 못했어요 (인터넷 확인)');return}const R=summary();const wb=XLSX.utils.book_new();
+  const a=[['콘크리트 타설물량 집계'],[`작성일 ${new Date().toLocaleDateString('ko-KR')}`],[],['부재','부호','치수(mm)','수량','단위','체적(m³)']];
+  for(const r of R){for(const x of r.items)a.push([r.t,x.code,dimStr(x.l),r.t==='기둥'?x.n:r3(x.q),UNIT[KIND[r.t]],r3(x.vol)]);a.push([r.t+' 소계','','','','',r3(r.vol)])}
+  a.push(['합계','','','','',r3(R.reduce((s,r)=>s+r.vol,0))]);const ws=XLSX.utils.aoa_to_sheet(a);ws['!cols']=[{wch:12},{wch:18},{wch:12},{wch:10},{wch:6},{wch:12}];XLSX.utils.book_append_sheet(wb,ws,'집계');
+  const d=[['번호','도면','부재','부호','치수(mm)','높이(mm)','수량','단위','계산식','체적(m³)','비고']];S.shapes.forEach((s,i)=>{const c=calc(s),l=libOf(s.code),sh=sheetOf(s);d.push([i+1,sh?sh.name:'',s.t,s.code,dimStr(l),s.h||'',s.t==='기둥'?1:r3(c.q),UNIT[KIND[s.t]],c.f,r3(c.vol),c.warn])});
+  const ws2=XLSX.utils.aoa_to_sheet(d);ws2['!cols']=[6,28,7,16,12,9,9,5,30,10,10].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws2,'상세');
+  await saveFile(`타설물량_${new Date().toISOString().slice(0,10)}.xlsx`,new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})]))};
+
+/* ---------- 공유로 받은 파일 ---------- */
+async function receiveShared(){if(!/[?&]share=1/.test(location.search)||!('caches' in window))return;try{history.replaceState(null,'',location.pathname)}catch(_){}
+  const files=[];try{const c=await caches.open('pour-share');for(const req of await c.keys()){const r=await c.match(req);const buf=await r.arrayBuffer();files.push({name:decodeURIComponent(r.headers.get('x-name')||'shared'),arrayBuffer:()=>Promise.resolve(buf.slice(0))})}await caches.delete('pour-share')}catch(e){}
+  if(files.length)handleFiles(files)}
 
 /* ---------- 시작 ---------- */
-(async()=>{
-  try{if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}}catch(e){}
-  await openDB();
-  const st=await idbGet('state');if(st&&st.v===1){S=Object.assign(S,st);S.zones=S.zones||[];S.set=Object.assign({beamDeduct:0,colDeduct:0,loss:0,g1:'floor',g2:'type',g3:'code',filt:{}},S.set)}
-  resize();applyState();setTool('select');receiveShared();odHandleRedirect();$('#verLbl').textContent='버전 '+APP_VER;
-  $('#saveState').textContent=idb?'이 브라우저에 자동 저장됨':'';
-})();
+(async()=>{try{if(typeof pdfjsLib!=='undefined')pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}
+  await openDB();const st=await idbGet('state2');
+  if(st&&st.v===2)S=Object.assign(S,st);
+  else{const old=await idbGet('state');if(old&&old.lib&&old.lib.length){S.lib=old.lib.filter(l=>l.code&&/[A-Za-z가-힣]/.test(l.code)).map(l=>({code:l.code,type:typeOf(l.type,l.code),B:+l.B||0,H:+l.H||0,T:+l.T||0,As:+l.As||0})).filter(l=>l.B||l.H||l.T);save()}}
+  resize();renderOpts();renderAll();if(S.active&&curSheet())selectSheet(S.active);receiveShared()})();
 window.__S=()=>S;
-/* ---------- 앱(PWA) ---------- */
-if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude|anthropic/.test(location.host)){
-  window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
-}
-let installEvt=null;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#btnInstall').style.display=''});
-$('#btnInstall').onclick=async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(_){}installEvt=null;$('#btnInstall').style.display='none'};
-window.addEventListener('appinstalled',()=>{$('#btnInstall').style.display='none';toast('앱이 설치됐어요')});
-if('launchQueue' in window){launchQueue.setConsumer(async p=>{if(!p.files||!p.files.length)return;const fs=[];for(const h of p.files)fs.push(await h.getFile());handleFiles(fs)})}
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!/claude|anthropic/.test(location.host))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('launchQueue' in window)launchQueue.setConsumer(async p=>{if(!p.files||!p.files.length)return;const fs=[];for(const h of p.files)fs.push(await h.getFile());handleFiles(fs)});
 </script>
 </body>
 </html>
