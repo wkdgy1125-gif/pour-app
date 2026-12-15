@@ -106,7 +106,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.0.2';
+const APP_VER='2.0.3';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -272,7 +272,7 @@ async function getDWG(){
   busy('DWG 변환 엔진 준비 중… (처음 한 번만 약 11MB 받아요)');
   const errs=[];
   for(const [url,arg] of [[DWG_BASE+'dist/libredwg-web.js',undefined],[DWG_BASE+'dist/libredwg-web.js',DWG_BASE+'wasm/'],[DWG_BASE+'+esm',DWG_BASE+'wasm/']]){
-    try{const m=await import(url);const L=m.LibreDwg||(m.default&&m.default.LibreDwg);if(!L)throw new Error('LibreDwg 없음');
+    try{const m=await Promise.race([import(url),new Promise((_,j)=>setTimeout(()=>j(new Error('엔진 다운로드가 60초 넘게 걸려요 (인터넷 확인)')),60000))]);const L=m.LibreDwg||(m.default&&m.default.LibreDwg);if(!L)throw new Error('LibreDwg 없음');
       const lib=arg===undefined?await L.create():await L.create(arg);DWGLIB={lib,T:m.Dwg_File_Type||{DWG:0}};return DWGLIB}
     catch(e){errs.push((e&&e.message)||String(e))}
   }
@@ -325,9 +325,9 @@ function dwgFlatten(ents,blocks,tf,out,depth){
   }
 }
 async function dwgOut(buf){
-  const {lib,T}=await getDWG();busy('DWG 읽는 중…');
+  const {lib,T}=await getDWG();const mb=Math.round((buf.byteLength||0)/1048576);busy(`DWG 읽는 중… (${mb}MB${mb>20?', 1~3분 걸릴 수 있어요. 화면을 끄지 말고 기다려 주세요':''})`);await new Promise(r=>setTimeout(r,80));
   let ptr=null,db=null;
-  try{ptr=lib.dwg_read_data(buf instanceof ArrayBuffer?buf.slice(0):buf,T.DWG??0);if(ptr==null)throw new Error('파일을 읽지 못했어요');db=lib.convert(ptr)}
+  try{ptr=lib.dwg_read_data(buf instanceof ArrayBuffer?new Uint8Array(buf):buf,T.DWG??0);if(ptr==null)throw new Error('파일을 읽지 못했어요');db=lib.convert(ptr)}
   catch(e){busy(null);throw new Error('DWG를 읽지 못했어요: '+(e.message||e)+' — 이 파일은 DXF로 저장해 올려주세요')}
   finally{try{if(ptr!=null)lib.dwg_free(ptr)}catch(_){}}
   const blocks=new Map();for(const b of (db.tables&&db.tables.BLOCK_RECORD&&db.tables.BLOCK_RECORD.entries)||[])if(b&&b.name)blocks.set(b.name,b);
@@ -444,6 +444,7 @@ const curSheet=()=>S.sheets.find(x=>x.id===S.active);
 async function handleFiles(list){let first=null;
   for(const f of list){const ext=f.name.split('.').pop().toLowerCase();const data=await f.arrayBuffer();
     if(/^(xlsx|xls|csv|json)$/.test(ext)){try{const wb=XLSX.read(data,{type:'array'});let n=0;for(const s of wb.SheetNames)n+=importRows(XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1,raw:false}));toast(`일람표 ${n}개를 불러왔어요`);renderOpts();save()}catch(e){toast('엑셀을 읽지 못했어요')}continue}
+    if(ext==='dwg'&&data.byteLength>40*1048576){const mb=Math.round(data.byteLength/1048576);const go=await new Promise(res=>{modal('도면 파일이 아주 커요',`<p><b>${esc(f.name)}</b>은(는) <b>${mb}MB</b>예요. 폰은 메모리가 부족해서 이렇게 큰 DWG를 열다가 멈추거나 앱이 꺼질 수 있어요.</p><p class="note"><b>추천:</b> CAD에서 필요한 평면도만 <b>PDF로 내보내</b> 열거나, 필요한 도면만 따로 DWG로 저장(WBLOCK)해서 열어주세요. PC 브라우저에서는 열릴 수 있어요.</p>`,()=>res(true),'그래도 열기');$('#mC').onclick=()=>{$('#modal').classList.remove('on');res(false)}});if(!go)continue}
     const fid=uid();const kind=ext==='pdf'?'pdf':ext==='dxf'?'dxf':ext==='dwg'?'dwg':'img';FILES[fid]={name:f.name,kind,data};await idbPut('file:'+fid,FILES[fid]);
     const base=f.name.replace(/\.[^.]+$/,'');
     try{if(kind==='pdf'){if(!(await ensurePDF()))throw new Error('PDF 엔진을 불러오지 못했어요 (인터넷 확인)');const doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
