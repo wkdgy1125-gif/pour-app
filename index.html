@@ -109,7 +109,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.1.2';
+const APP_VER='2.1.3';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -480,10 +480,11 @@ function pageSheet(d){const i=S.sheets.findIndex(x=>x.id===S.active),j=i+d;if(j<
 $('#pgP').onclick=()=>pageSheet(-1);$('#pgX').onclick=()=>pageSheet(1);
 $('#pgN').onclick=()=>{const sh=curSheet();if(!sh)return;
   modal('도면',`<div style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto">${S.sheets.map((x,i)=>`<button class="btn" data-go="${x.id}" style="text-align:left;${x.id===S.active?'border-color:var(--ink);font-weight:700':''}">${i+1}. ${esc(x.name)} <span class="note">${S.shapes.filter(s=>s.sheetId===x.id).length||''}</span></button>`).join('')}</div>
-   <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="scRe">이 도면 축척 다시 잡기</button><button class="btn sm dan" id="shDel">이 도면 닫기</button></div>
+   <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="scRe">이 도면 축척 다시 잡기</button><button class="btn sm dan" id="shDel">이 도면 닫기</button><button class="btn sm dan" id="shAll">모든 도면 닫기</button></div>
    <p class="note">축척: ${sh.scale?`1px = ${fmt(sh.scale,2)}mm${sh.kind==='dxf'||sh.kind==='dwg'?' (CAD 자동)':''}`:'아직 없음'}</p>`,null);
   $$('[data-go]').forEach(b=>b.onclick=()=>{$('#modal').classList.remove('on');selectSheet(b.dataset.go)});
   $('#scRe').onclick=()=>{$('#modal').classList.remove('on');askScale(true)};
+  $('#shAll').onclick=()=>{const n=S.shapes.length;modal('모든 도면 닫기',`<p>불러온 도면 <b>${S.sheets.length}장</b>을 모두 닫을까요?${n?` 그린 물량 ${n}개도 함께 지워져요.`:''}</p><p class="note">일람표는 남아요. 지운 도면은 되돌릴 수 없어요.</p>`,()=>{const fids=new Set(S.sheets.map(x=>x.fileId));for(const f of fids){delete FILES[f];delete OUTC[f];try{idb.transaction('kv','readwrite').objectStore('kv').delete('file:'+f)}catch(_){}}for(const k in BG)delete BG[k];S.sheets=[];S.shapes=[];S.active=null;save();renderAll();toast('도면을 모두 닫았어요')},'모두 닫기')};
   $('#shDel').onclick=()=>{const n=S.shapes.filter(s=>s.sheetId===sh.id).length;modal('도면 닫기',`<p><b>${esc(sh.name)}</b>을(를) 닫을까요?${n?` 이 도면에 그린 물량 ${n}개도 지워져요.`:''}</p>`,()=>{S.shapes=S.shapes.filter(s=>s.sheetId!==sh.id);S.sheets=S.sheets.filter(x=>x!==sh);delete BG[sh.id];S.active=null;save();if(S.sheets[0])selectSheet(S.sheets[0].id);else renderAll()},'닫기')}};
 function askScale(force){const sh=curSheet();if(!sh||(sh.scale&&!force))return;scaleDraft={pts:[]};draft=null;
   setDrawBar(true,'축척 잡기: 도면에서 길이를 아는 두 점(예: 치수선 양 끝)을 찍으세요');draw()}
