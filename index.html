@@ -109,7 +109,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.1.1';
+const APP_VER='2.1.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -622,8 +622,8 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
 const PREFIX={'벽체':/^(CW|BW|DW|RW|EW|SW|W|PW|FW)\d/,'보':/^(G|B|SG|SB|WG|CG|TG|RG|GB|FG|FB|DB|TB|LB)\d/,'기둥':/^(C|SC|SRC|PC|AC)\d/,'슬래브':/^(S|DS|FS|MS|RS|ES|PS)\d/};
 function autoCode(s,quiet){const sh=sheetOf(s);const toks=sh&&DXFTXT[sh.id];if(!toks||!toks.length)return;const mmpx=sh.scale||1;const tc=t=>[t.x+t.w/2,t.y+t.h/2];
   const byKey=new Map();for(const l of S.lib)if(l.type===s.t){const k=codeKey(l.code);if(!byKey.has(k))byKey.set(k,l)}
-  const dist=p=>s.t==='슬래브'?(inPoly(p,s.pts)?0:1/0):s.t==='기둥'?Math.hypot(p[0]-s.pts[0][0],p[1]-s.pts[0][1]):Math.min(...s.pts.slice(1).map((q,i)=>segD(p,s.pts[i],q)));
-  const tol=s.t==='슬래브'?1:Math.max(36/view.z,(s.t==='기둥'?2000:1800)/mmpx);
+  const cen=s.t==='슬래브'?centroid(s.pts):null;const dist=p=>s.t==='슬래브'?(inPoly(p,s.pts)?Math.hypot(p[0]-cen[0],p[1]-cen[1]):1/0):s.t==='기둥'?Math.hypot(p[0]-s.pts[0][0],p[1]-s.pts[0][1]):Math.min(...s.pts.slice(1).map((q,i)=>segD(p,s.pts[i],q)));
+  const tol=s.t==='슬래브'?1e12:Math.max(36/view.z,(s.t==='기둥'?2000:1800)/mmpx);
   let best=null,unk=null;
   for(const t of toks){const p=tc(t);const d=dist(p);if(d>tol)continue;
     for(const w of (String(t.s).toUpperCase().replace(/\s+/g,'').match(/[A-Z]{1,5}\d{1,4}[A-Z]{0,3}(-\d+)?/g)||[])){const l=byKey.get(w)||byKey.get(w.replace(/-\d+$/,''));
