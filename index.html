@@ -109,7 +109,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.1.3';
+const APP_VER='2.1.4';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -481,7 +481,7 @@ $('#pgP').onclick=()=>pageSheet(-1);$('#pgX').onclick=()=>pageSheet(1);
 $('#pgN').onclick=()=>{const sh=curSheet();if(!sh)return;
   modal('도면',`<div style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto">${S.sheets.map((x,i)=>`<button class="btn" data-go="${x.id}" style="text-align:left;${x.id===S.active?'border-color:var(--ink);font-weight:700':''}">${i+1}. ${esc(x.name)} <span class="note">${S.shapes.filter(s=>s.sheetId===x.id).length||''}</span></button>`).join('')}</div>
    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="scRe">이 도면 축척 다시 잡기</button><button class="btn sm dan" id="shDel">이 도면 닫기</button><button class="btn sm dan" id="shAll">모든 도면 닫기</button></div>
-   <p class="note">축척: ${sh.scale?`1px = ${fmt(sh.scale,2)}mm${sh.kind==='dxf'||sh.kind==='dwg'?' (CAD 자동)':''}`:'아직 없음'}</p>`,null);
+   <p class="note">앱 버전 ${APP_VER} · 축척: ${sh.scale?`1px = ${fmt(sh.scale,2)}mm${sh.kind==='dxf'||sh.kind==='dwg'?' (CAD 자동)':''}`:'아직 없음'}</p>`,null);
   $$('[data-go]').forEach(b=>b.onclick=()=>{$('#modal').classList.remove('on');selectSheet(b.dataset.go)});
   $('#scRe').onclick=()=>{$('#modal').classList.remove('on');askScale(true)};
   $('#shAll').onclick=()=>{const n=S.shapes.length;modal('모든 도면 닫기',`<p>불러온 도면 <b>${S.sheets.length}장</b>을 모두 닫을까요?${n?` 그린 물량 ${n}개도 함께 지워져요.`:''}</p><p class="note">일람표는 남아요. 지운 도면은 되돌릴 수 없어요.</p>`,()=>{const fids=new Set(S.sheets.map(x=>x.fileId));for(const f of fids){delete FILES[f];delete OUTC[f];try{idb.transaction('kv','readwrite').objectStore('kv').delete('file:'+f)}catch(_){}}for(const k in BG)delete BG[k];S.sheets=[];S.shapes=[];S.active=null;save();renderAll();toast('도면을 모두 닫았어요')},'모두 닫기')};
@@ -664,12 +664,13 @@ function summary(){const rows=[];for(const t of TYPES){const ss=S.shapes.filter(
     const items=codes.map(c=>{const xs=ss.filter(s=>s.code===c);const cs=xs.map(calc);return {code:c,l:libOf(c),n:xs.length,q:cs.reduce((a,x)=>a+x.q,0),vol:cs.reduce((a,x)=>a+x.vol,0),warn:cs.filter(x=>x.warn).length}});
     rows.push({t,items,vol:items.reduce((a,x)=>a+x.vol,0)})}return rows}
 function renderSum(){const R=summary();const tot=R.reduce((a,r)=>a+r.vol,0);const bd=$('#sumBd');
-  if(!R.length){bd.innerHTML='<p class="note">아직 그린 물량이 없어요.</p>';return}
+  if(!R.length){bd.innerHTML=`<p class="note">아직 그린 물량이 없어요.</p>${S.sheets.length?'<button class="btn sm dan" id="allDoc">불러온 도면 전체 삭제</button>':''}<p class="note">앱 버전 ${APP_VER}</p>`;const ad=$('#allDoc');if(ad)ad.onclick=()=>{$('#shSum').classList.remove('on');$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};return}
   bd.innerHTML=`<table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">체적(m³)</th></tr>
    ${R.map(r=>r.items.map((x,i)=>`<tr><td>${i?'':`<span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}`}</td><td>${esc(x.code)} <span class="note">${dimStr(x.l)}</span>${x.warn?` <span style="color:#b45309" title="치수·높이·축척 확인">⚠${x.warn}</span>`:''}</td><td class="n">${r.t==='기둥'?x.n+'개':fmt(x.q)+(r.t==='슬래브'?'㎡':'m')}</td><td class="n">${fmt(x.vol,3)}</td></tr>`).join('')+`<tr class="sub"><td colspan="3">${r.t} 소계</td><td class="n">${fmt(r.vol,3)}</td></tr>`).join('')}
    <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
    <p class="note" style="margin-top:12px">⚠ 표시는 두께·크기·높이·축척이 없어 0으로 계산된 항목이에요. 도면에서 [이동]으로 눌러 고칠 수 있어요.</p>
-   <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button>`;
+   <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button> <button class="btn sm dan" id="allDoc" style="margin-top:6px">불러온 도면 전체 삭제</button><p class="note">앱 버전 ${APP_VER}</p>`;
+  $('#allDoc').onclick=()=>{$('#shSum').classList.remove('on');if(!S.sheets.length){toast('불러온 도면이 없어요');return}$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};
   $('#allClr').onclick=()=>modal('전체 지우기',`<p>그린 물량 ${S.shapes.length}개를 모두 지울까요? 도면과 일람표는 남아요.</p>`,()=>{S.shapes=[];save();renderAll();renderSum()},'지우기')}
 $('#bSum').onclick=()=>{finish();renderSum();sheetOpen('#shSum')};
 $('#xlsx').onclick=async()=>{if(typeof XLSX==='undefined'){toast('엑셀 엔진을 불러오지 못했어요 (인터넷 확인)');return}const R=summary();const wb=XLSX.utils.book_new();
