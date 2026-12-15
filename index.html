@@ -109,7 +109,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.1.4';
+const APP_VER='2.1.5';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -474,7 +474,7 @@ function cadWarn(F,out){if(WARNED.has(F)||F.kind!=='dwg'||!DWGSTAT)return;WARNED
     <p class="note">CAD에서 <b>XREF → 바인드(BIND)</b> 하거나, <b>eTransmit / 다른 이름으로 저장</b>할 때 참조를 포함해서 저장한 DWG를 다시 열어주세요. PDF로 내보낸 도면도 괜찮아요.</p>`,null),600);
   else if(lines<30)setTimeout(()=>modal('도면 내용이 거의 없어요',`<p>이 DWG에서 그릴 수 있는 선을 ${lines}개밖에 찾지 못했어요.</p><p class="note">파일 안 개체: ${esc(Object.entries(st.types).map(([k,v])=>k+' '+v).join(', ')||'없음')}<br>CAD에서 PDF로 내보내 열거나, 이 화면을 캡처해서 보내주세요.</p>`,null),600)}
 async function selectSheet(id){S.active=id;draft=null;hidePop();renderAll();const sh=curSheet();if(!sh)return;
-  try{busy('도면 여는 중…');await loadBG(sh)}catch(e){busy(null);toast(errMsg(e));return}busy(null);if(S.active!==id)return;fit();renderAll();save();
+  try{busy('도면 여는 중…');await loadBG(sh)}catch(e){busy(null);toast(errMsg(e));return}busy(null);if(S.active!==id)return;fit();renderAll();renderOpts();save();
   if(!sh.scale&&S.cur.t!=='이동')askScale()}
 function pageSheet(d){const i=S.sheets.findIndex(x=>x.id===S.active),j=i+d;if(j<0||j>=S.sheets.length)return;selectSheet(S.sheets[j].id)}
 $('#pgP').onclick=()=>pageSheet(-1);$('#pgX').onclick=()=>pageSheet(1);
@@ -556,6 +556,13 @@ function hit(w){const tol=14/view.z;const ss=S.shapes.filter(s=>s.sheetId===S.ac
   return ss.find(s=>s.t==='기둥'&&Math.hypot(s.pts[0][0]-w[0],s.pts[0][1]-w[1])<tol)||ss.find(s=>(s.t==='벽체'||s.t==='보')&&s.pts.some((p,i)=>i&&segD(w,s.pts[i-1],p)<tol))||ss.find(s=>s.t==='슬래브'&&inPoly(w,s.pts))}
 
 
+
+/* ---------- 층별 일람표: 도면 이름의 층에 맞는 부호 고르기 ---------- */
+function fRank(f){f=String(f||'').toUpperCase().replace(/\s/g,'');let m;if(m=f.match(/^B(\d+)F?$/))return -(+m[1]);if(m=f.match(/^(\d+)F?$/))return +m[1];if(m=f.match(/^PH(\d*)F?$/))return 100+(+m[1]||1);if(/^(RF|R|ROOF)$/.test(f))return 200;return null}
+function sheetFloor(sh){const n=String(sh&&sh.name||'');let m;if(m=n.match(/지하\s*(\d+)\s*층/))return -(+m[1]);if(/옥탑|PH/i.test(n)&&(m=n.match(/(?:옥탑|PH)\s*(\d*)/i)))return 100+(+m[1]||1);if(/지붕/.test(n))return 200;if(m=n.match(/(?:^|[^\d~-])(\d{1,2})\s*층/))return +m[1];if(m=n.match(/\bB(\d{1,2})F?\b/i))return -(+m[1]);return null}
+function floorScore(code,r){const m=String(code).match(/\(([^)]*)\)\s*$/);if(!m)return 1;if(r==null)return 1;let best=0;for(const part of m[1].split(',')){const p=part.trim();if(p.includes('~')){const [a,b]=p.split('~').map(fRank);if(a!=null&&b!=null&&r>=Math.min(a,b)&&r<=Math.max(a,b))best=Math.max(best,2)}else if(fRank(p)===r)best=3}return best}
+function pickFloor(arr,r){if(!arr||!arr.length)return null;let b=null,bs=-1;for(const l of arr){const sc=floorScore(l.code,r);if(sc>bs){bs=sc;b=l}}return bs>0||r==null?b:arr[0]}
+function keyMap(filter,r){const m=new Map();for(const l of S.lib)if(!filter||filter(l)){const k=codeKey(l.code);(m.get(k)||m.set(k,[]).get(k)).push(l)}const out=new Map();for(const [k,a] of m)out.set(k,pickFloor(a,r));return out}
 /* ---------- 자동: 영역 안 일람표 부호를 읽어 물량 계산 ---------- */
 async function zoneSegs(z){const sh=S.sheets.find(x=>x.id===z.sheetId);const F=sh&&FILES[sh.fileId];if(!F||(F.kind!=='dxf'&&F.kind!=='dwg')||!CADT[sh.id])return null;
   const out=await cadOut(sh.fileId,F);const {x0,y1,k}=CADT[sh.id];const T=p=>[(p[0]-x0)*k,(y1-p[1])*k];
@@ -590,7 +597,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   if(!toks||!toks.length){toast('이 도면은 글자 정보가 없어 자동으로 못 읽어요 (DWG·DXF 도면만 가능). 벽체·슬래브 버튼으로 직접 그려주세요');return}
   const H=+S.cur.h['자동']||0;const mmpx=sh.scale||1;const tc=t=>[t.x+t.w/2,t.y+t.h/2];
   const inside=toks.filter(t=>inPoly(tc(t),P));
-  const byKey=new Map();for(const l of S.lib){const k=codeKey(l.code);if(!byKey.has(k))byKey.set(k,l)}
+  const byKey=keyMap(null,sheetFloor(sh));
   const hits=new Map(),unk=new Map();
   for(const t of inside){for(const w of (String(t.s).toUpperCase().match(/[A-Z]{1,5}\d{1,4}[A-Z]{0,3}(-\d+)?/g)||[])){const l=byKey.get(w)||byKey.get(w.replace(/-\d+$/,''));
       if(!l){unk.set(w,(unk.get(w)||0)+1);continue}const h=hits.get(l.code)||{l,pts:[]};h.pts.push(tc(t));hits.set(l.code,h)}}
@@ -622,7 +629,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
 /* ---------- 그린 물량의 부호를 도면 글자에서 자동으로 잡기 ---------- */
 const PREFIX={'벽체':/^(CW|BW|DW|RW|EW|SW|W|PW|FW)\d/,'보':/^(G|B|SG|SB|WG|CG|TG|RG|GB|FG|FB|DB|TB|LB)\d/,'기둥':/^(C|SC|SRC|PC|AC)\d/,'슬래브':/^(S|DS|FS|MS|RS|ES|PS)\d/};
 function autoCode(s,quiet){const sh=sheetOf(s);const toks=sh&&DXFTXT[sh.id];if(!toks||!toks.length)return;const mmpx=sh.scale||1;const tc=t=>[t.x+t.w/2,t.y+t.h/2];
-  const byKey=new Map();for(const l of S.lib)if(l.type===s.t){const k=codeKey(l.code);if(!byKey.has(k))byKey.set(k,l)}
+  const byKey=keyMap(l=>l.type===s.t,sheetFloor(sh));
   const cen=s.t==='슬래브'?centroid(s.pts):null;const dist=p=>s.t==='슬래브'?(inPoly(p,s.pts)?Math.hypot(p[0]-cen[0],p[1]-cen[1]):1/0):s.t==='기둥'?Math.hypot(p[0]-s.pts[0][0],p[1]-s.pts[0][1]):Math.min(...s.pts.slice(1).map((q,i)=>segD(p,s.pts[i],q)));
   const tol=s.t==='슬래브'?1e12:Math.max(36/view.z,(s.t==='기둥'?2000:1800)/mmpx);
   let best=null,unk=null;
@@ -647,8 +654,8 @@ $$('.types button').forEach(b=>b.onclick=()=>{finish();S.cur.t=b.dataset.t;hideP
 function renderOpts(){const t=S.cur.t;$$('.types button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));const o=$('#opts');
   if(t==='이동'){o.style.display='none';return}o.style.display='flex';
   if(t==='자동'){$('#code').style.display='none';$('#hgt').style.display='';$('#hgt').style.width='100%';$('#hgt').placeholder='벽체·기둥 높이 mm (예: 3000)';$('#hgt').value=S.cur.h['자동']||'';return}
-  $('#code').style.display='';$('#hgt').style.width='';$('#hgt').placeholder='높이 mm';const ls=S.lib.filter(l=>l.type===t);
-  if(!libOf(S.cur.code[t])||libOf(S.cur.code[t]).type!==t)S.cur.code[t]=(ls[0]||{}).code||'';
+  $('#code').style.display='';$('#hgt').style.width='';$('#hgt').placeholder='높이 mm';const _r=sheetFloor(curSheet());let ls=S.lib.filter(l=>l.type===t);if(_r!=null){const f=ls.filter(l=>floorScore(l.code,_r)>1||(floorScore(l.code,_r)===1&&!/\(/.test(l.code)));if(f.length)ls=f}
+  if(!ls.some(l=>l.code===S.cur.code[t])){const k=codeKey(S.cur.code[t]||'');S.cur.code[t]=((k&&ls.find(l=>codeKey(l.code)===k))||ls[0]||{}).code||''}
   $('#code').innerHTML=ls.map(l=>`<option value="${esc(l.code)}" ${l.code===S.cur.code[t]?'selected':''}>${esc(l.code)} · ${dimStr(l)}</option>`).join('')+`<option value="__add">${ls.length?'+ 부호 추가…':t+' 부호 추가…'}</option>`;
   if(!ls.length)$('#code').value='__add';
   const hh=t==='벽체'||t==='기둥';$('#hgt').style.display=hh?'':'none';if(hh)$('#hgt').value=S.cur.h[t]||''}
