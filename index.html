@@ -109,7 +109,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.1.0';
+const APP_VER='2.1.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -421,8 +421,8 @@ function renderLib(){const bd=$('#libBd');if(!S.lib.length){bd.innerHTML='<p cla
   $$('#libBd input').forEach(el=>el.onchange=()=>{S.lib[+el.dataset.i][el.dataset.k]=+el.value||0;save();renderAll()});
   $$('#libBd [data-del]').forEach(b=>b.onclick=()=>{S.lib.splice(+b.dataset.del,1);save();renderLib();renderOpts()});
   $('#libClr').onclick=()=>modal('일람표 전체 지우기',`<p>부재 ${S.lib.length}개를 모두 지울까요? 이미 그린 물량은 남지만 치수를 잃어요.</p>`,()=>{S.lib=[];save();renderLib();renderAll()},'지우기')}
-function addCode(t,cb){const thick=t==='벽체'||t==='슬래브';
-  modal(`${t} 부호 추가`,`<div class="field"><label>부호</label><input id="aC" placeholder="${{'벽체':'예: CW1','슬래브':'예: S1','기둥':'예: C1','보':'예: G1'}[t]}"></div>
+function addCode(t,cb,pre){const thick=t==='벽체'||t==='슬래브';
+  modal(`${t} 부호 추가`,`${pre?`<p class="note">도면에서 <b>${esc(pre)}</b>을(를) 찾았는데 일람표에 없어요. 치수를 넣으면 추가하고 바로 계산해요.</p>`:''}<div class="field"><label>부호</label><input id="aC" value="${esc(pre||'')}" placeholder="${{'벽체':'예: CW1','슬래브':'예: S1','기둥':'예: C1','보':'예: G1'}[t]}"></div>
    ${thick?`<div class="field"><label>두께 T (mm)</label><input id="aT" type="number" inputmode="numeric"></div>`:`<div style="display:flex;gap:8px"><div class="field" style="flex:1"><label>B (mm)</label><input id="aB" type="number" inputmode="numeric"></div><div class="field" style="flex:1"><label>H (mm)</label><input id="aH" type="number" inputmode="numeric"></div></div>`}`,
    b=>{const v=id=>+(b.querySelector(id)||{}).value||0;const code=b.querySelector('#aC').value.trim();if(!code){toast('부호를 넣어주세요');return false}
      const it={code,type:t,B:v('#aB'),H:v('#aH'),T:v('#aT')};if(thick?!it.T:!it.B){toast(thick?'두께를 넣어주세요':'B를 넣어주세요');return false}
@@ -533,7 +533,7 @@ function tap(w,e){const sh=curSheet();if(!sh||!BG[sh.id])return;
   if(t==='자동'){if(!S.lib.length){toast('먼저 [일람표]에서 일람표를 불러와 주세요');return}}
   else if(!S.cur.code[t]||!libOf(S.cur.code[t])){addCode(t,()=>tap(w,e));return}
   if((t==='벽체'||t==='기둥')&&!(+S.cur.h[t])){toast('높이(mm)를 먼저 넣어주세요');$('#hgt').focus();return}
-  if(t==='기둥'){const s={id:uid(),sheetId:sh.id,t,pts:[w],code:S.cur.code[t],h:+S.cur.h[t]};S.shapes.push(s);lastCols.push(s.id);save();renderAll();
+  if(t==='기둥'){const s={id:uid(),sheetId:sh.id,t,pts:[w],code:S.cur.code[t],h:+S.cur.h[t]};S.shapes.push(s);lastCols.push(s.id);autoCode(s,true);save();renderAll();
     setDrawBar(true,`${s.code} 기둥 ${lastCols.length}개 찍음 · ${fmt(calc(s).vol*lastCols.length)} m³`);return}
   if(!draft)draft={t,pts:[]};
   if(draft.pts.length){const last=draft.pts[draft.pts.length-1];if(near(w,last)){finish();return}if(isPolyT(t)&&draft.pts.length>2&&near(w,draft.pts[0],18)){finish();return}}
@@ -545,7 +545,7 @@ function finish(){if(!draft){setDrawBar(false);lastCols=[];return}const t=draft.
   if(t==='자동'&&draft.pts.length>=3){const P=draft.pts;draft=null;setDrawBar(false);draw();autoTakeoff(P);return}
   if(draft.pts.length<need){toast(isPolyT(t)?'꼭짓점을 3개 이상 찍어주세요':'두 점 이상 찍어주세요');return}
   const s={id:uid(),sheetId:S.active,t,pts:draft.pts,code:S.cur.code[t],h:t==='벽체'?+S.cur.h[t]:0};S.shapes.push(s);draft=null;setDrawBar(false);save();renderAll();
-  const c=calc(s);toast(`${s.code} ${t} ${c.warn||fmt(c.vol)+' m³'}`)}
+  const c=calc(s);toast(`${s.code} ${t} ${c.warn||fmt(c.vol)+' m³'}`);autoCode(s)}
 function undoPt(){if(draft){draft.pts.pop();if(!draft.pts.length){draft=null;setDrawBar(false)}else liveMsg();draw();return}
   if(scaleDraft){scaleDraft.pts.pop();draw();return}
   if(lastCols.length){const id=lastCols.pop();S.shapes=S.shapes.filter(s=>s.id!==id);save();renderAll();if(lastCols.length)setDrawBar(true,`기둥 ${lastCols.length}개 찍음`);else setDrawBar(false)}}
@@ -617,6 +617,19 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     ${nolen.length?`<p class="note" style="margin-top:8px">⚠ <b>${esc([...new Set(nolen)].join(', '))}</b>: 부호는 찾았지만 도면 선에서 길이를 못 잡았어요. [${lh.some(h=>h.l.type==='벽체')?'벽체':'보'}] 버튼으로 직접 그려주세요.</p>`:''}
     <p class="note">자동으로 그린 선·점은 도면에 표시돼요. [이동]으로 눌러 고치거나 지울 수 있어요.</p>`,()=>{},'확인');
   $('#mC').textContent='되돌리기';$('#mC').onclick=()=>{const ids=new Set(made.map(s=>s.id));S.shapes=S.shapes.filter(s=>!ids.has(s.id));save();renderAll();$('#modal').classList.remove('on');toast('자동 계산을 되돌렸어요')}}
+
+/* ---------- 그린 물량의 부호를 도면 글자에서 자동으로 잡기 ---------- */
+const PREFIX={'벽체':/^(CW|BW|DW|RW|EW|SW|W|PW|FW)\d/,'보':/^(G|B|SG|SB|WG|CG|TG|RG|GB|FG|FB|DB|TB|LB)\d/,'기둥':/^(C|SC|SRC|PC|AC)\d/,'슬래브':/^(S|DS|FS|MS|RS|ES|PS)\d/};
+function autoCode(s,quiet){const sh=sheetOf(s);const toks=sh&&DXFTXT[sh.id];if(!toks||!toks.length)return;const mmpx=sh.scale||1;const tc=t=>[t.x+t.w/2,t.y+t.h/2];
+  const byKey=new Map();for(const l of S.lib)if(l.type===s.t){const k=codeKey(l.code);if(!byKey.has(k))byKey.set(k,l)}
+  const dist=p=>s.t==='슬래브'?(inPoly(p,s.pts)?0:1/0):s.t==='기둥'?Math.hypot(p[0]-s.pts[0][0],p[1]-s.pts[0][1]):Math.min(...s.pts.slice(1).map((q,i)=>segD(p,s.pts[i],q)));
+  const tol=s.t==='슬래브'?1:Math.max(36/view.z,(s.t==='기둥'?2000:1800)/mmpx);
+  let best=null,unk=null;
+  for(const t of toks){const p=tc(t);const d=dist(p);if(d>tol)continue;
+    for(const w of (String(t.s).toUpperCase().replace(/\s+/g,'').match(/[A-Z]{1,5}\d{1,4}[A-Z]{0,3}(-\d+)?/g)||[])){const l=byKey.get(w)||byKey.get(w.replace(/-\d+$/,''));
+      if(l){if(!best||d<best.d||(s.t==='슬래브'&&l.code!==best.l.code&&false))best={d,l}}else if(PREFIX[s.t]&&PREFIX[s.t].test(w)&&(!unk||d<unk.d))unk={d,w}}}
+  if(best&&(!unk||best.d<=unk.d)){if(best.l.code!==s.code){const old=s.code;s.code=best.l.code;S.cur.code[s.t]=best.l.code;save();renderAll();renderOpts();if(!quiet||s.t!=='기둥'||true)toast(`부호 자동: ${best.l.code} (${dimStr(best.l)}) · ${fmt(calc(s).vol)} m³`)}return}
+  if(unk){addCode(s.t,code=>{s.code=code;save();renderAll();toast(`${code} ${fmt(calc(s).vol)} m³`)},unk.w)}}
 /* ---------- 고치기 팝업 ---------- */
 function showPop(s,e){popId=s.id;draw();const c=calc(s);const P=$('#pop');const opts=S.lib.filter(l=>l.type===s.t);
   P.innerHTML=`<div style="display:flex;align-items:center"><span class="dot" style="background:${COLOR[s.t]}"></span><b>${s.t}</b><span style="margin-left:auto;font-weight:700">${c.warn?'⚠ '+c.warn:fmt(c.vol)+' m³'}</span></div>
