@@ -29,6 +29,7 @@ header h1{font-size:17px;margin:0 auto 0 2px;font-weight:700}header h1 b{color:v
 #cv{position:absolute;inset:0;width:100%;height:100%}
 #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--mut);text-align:center;padding:24px;font-size:15px}
 #pager{position:absolute;left:8px;right:8px;top:8px;display:none;align-items:center;gap:6px;z-index:2}
+#pickT.on{background:#d97706;color:#fff;border-color:#d97706}
 #pgC.on{background:#16a34a;color:#fff;border-color:#16a34a}
 #pager .nm{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 #draw{position:absolute;left:8px;right:8px;bottom:8px;display:none;gap:6px;z-index:2;align-items:center}
@@ -98,7 +99,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
       <button data-t="기둥">기둥<small>점 찍기</small></button>
       <button data-t="보">보<small>선 긋기</small></button>
     </div>
-    <div class="opts" id="opts"><select id="code"></select><input id="hgt" type="number" inputmode="numeric" placeholder="높이 mm"></div>
+    <div class="opts" id="opts"><select id="code"></select><input id="hgt" type="number" inputmode="numeric" placeholder="높이 mm"><button class="btn" id="pickT" title="벽·보를 한 번 탭하면 벽 선을 찾아 길이를 재요">탭</button></div>
     <div class="sum"><span id="sumL">그린 물량 0개</span><span>합계 <b id="sumV">0.00</b> m³</span></div>
   </footer>
 </div>
@@ -110,7 +111,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.2.0';
+const APP_VER='2.3.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -435,11 +436,11 @@ $('#bLib').onclick=()=>{renderLib();sheetOpen('#shLib')};
 /* ---------- 계산 ---------- */
 function sheetOf(s){return S.sheets.find(x=>x.id===s.sheetId)}
 function calc(s){const l=libOf(s.code),sh=sheetOf(s),k=sh&&sh.scale||0;const r={q:0,vol:0,f:'',warn:''};
-  if(s.t==='기둥')r.q=1;else if(!k){r.warn='축척 없음';return r}else if(s.t==='슬래브')r.q=polyArea(s.pts)*k*k/1e6;else r.q=polyLen(s.pts)*k/1000;
+  if(s.t==='기둥')r.q=1;else if(!k){r.warn='축척 없음';return r}else if(s.t==='슬래브'){r.area=polyArea(s.pts)*k*k/1e6;r.q=Math.max(0,r.area-(+s.ded||0))}else r.q=polyLen(s.pts)*k/1000;
   if(!l){r.warn='부호 없음';return r}
   const h=(+s.h||0)/1000,B=(+l.B||0)/1000,H=(+l.H||+l.B||0)/1000,T=(+l.T||+l.B||0)/1000,As=(+l.As||0)/1e4;
   if(s.t==='벽체'){if(!T||!h){r.warn=!T?'두께 없음':'높이 없음';return r}r.vol=r.q*T*h;r.f=`${fmt(r.q)}m × ${T} × ${h}`}
-  else if(s.t==='슬래브'){if(!T){r.warn='두께 없음';return r}r.vol=r.q*T;r.f=`${fmt(r.q)}㎡ × ${T}`}
+  else if(s.t==='슬래브'){if(!T){r.warn='두께 없음';return r}r.vol=r.q*T;r.f=s.ded?`(${fmt(r.area)} − 공제 ${fmt(s.ded)})㎡ × ${T}`:`${fmt(r.q)}㎡ × ${T}`}
   else if(s.t==='기둥'){if(!B||!h){r.warn=!B?'크기 없음':'높이 없음';return r}r.vol=B*H*h;r.f=`${B} × ${H} × ${h}`;if(As){r.vol-=As*h;r.f+=` − 철골`}}
   else if(s.t==='보'){if(!B||!H){r.warn='크기 없음';return r}r.vol=r.q*B*H;r.f=`${fmt(r.q)}m × ${B} × ${H}`;if(As){r.vol-=As*r.q;r.f+=` − 철골`}}
   r.vol=Math.max(0,r.vol);return r}
@@ -532,6 +533,8 @@ document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.
 const near=(a,b,px=14)=>Math.hypot(a[0]-b[0],a[1]-b[1])*view.z<px;
 function tap(w,e){const sh=curSheet();if(!sh||!BG[sh.id])return;
   if(S.check&&!draft&&!scaleDraft){const m=hitMark(w);if(m){mapWord(m);return}}
+  if(pickCode){const c=pickCode;pickAt(w,c).then(ok=>{if(ok){pickCode=null;setDrawBar(false)}});return}
+  if(S.cur.pick&&(S.cur.t==='벽체'||S.cur.t==='보')&&!draft){if(!S.cur.code[S.cur.t]||!libOf(S.cur.code[S.cur.t])){addCode(S.cur.t);return}if((S.cur.t==='벽체')&&!(+S.cur.h['벽체'])){toast('높이(mm)를 먼저 넣어주세요');return}pickAt(w,S.cur.code[S.cur.t]);return}
   if(scaleDraft){scaleDraft.pts.push(w);if(scaleDraft.pts.length<2){setDrawBar(true,'두 번째 점을 찍으세요');draw();return}
     const [a,b]=scaleDraft.pts;const px=Math.hypot(b[0]-a[0],b[1]-a[1]);draw();
     modal('축척',`<div class="field"><label>방금 찍은 두 점 사이의 실제 길이 (mm)</label><input id="scL" type="number" inputmode="numeric" placeholder="예: 6000"></div>`,bb=>{const L=+bb.querySelector('#scL').value;if(!L)return false;sh.scale=L/px;scaleDraft=null;setDrawBar(false);save();renderAll();toast('축척을 잡았어요')});
@@ -554,7 +557,7 @@ function finish(){if(!draft){setDrawBar(false);lastCols=[];return}const t=draft.
   if(draft.pts.length<need){toast(isPolyT(t)?'꼭짓점을 3개 이상 찍어주세요':'두 점 이상 찍어주세요');return}
   const s={id:uid(),sheetId:S.active,t,pts:draft.pts,code:S.cur.code[t],h:t==='벽체'?+S.cur.h[t]:0};S.shapes.push(s);draft=null;setDrawBar(false);save();renderAll();
   const c=calc(s);toast(`${s.code} ${t} ${c.warn||fmt(c.vol)+' m³'}`);autoCode(s)}
-function undoPt(){if(draft){draft.pts.pop();if(!draft.pts.length){draft=null;setDrawBar(false)}else liveMsg();draw();return}
+function undoPt(){if(pickCode){pickCode=null;setDrawBar(false);return}if(draft){draft.pts.pop();if(!draft.pts.length){draft=null;setDrawBar(false)}else liveMsg();draw();return}
   if(scaleDraft){scaleDraft.pts.pop();draw();return}
   if(lastCols.length){const id=lastCols.pop();S.shapes=S.shapes.filter(s=>s.id!==id);save();renderAll();if(lastCols.length)setDrawBar(true,`기둥 ${lastCols.length}개 찍음`);else setDrawBar(false)}}
 $('#dUndo').onclick=undoPt;$('#dDone').onclick=finish;
@@ -606,7 +609,7 @@ async function zoneSegs(z){const sh=S.sheets.find(x=>x.id===z.sheetId);const F=s
   const clip=(a,b)=>{let t0=0,t1=1;const dx=b[0]-a[0],dy=b[1]-a[1];for(const [pp,q] of [[-dx,a[0]-bx0],[dx,bx1-a[0]],[-dy,a[1]-by0],[dy,by1-a[1]]]){if(pp===0){if(q<0)return null}else{const r=q/pp;if(pp<0){if(r>t1)return null;if(r>t0)t0=r}else{if(r<t0)return null;if(r<t1)t1=r}}}return [[a[0]+t0*dx,a[1]+t0*dy],[a[0]+t1*dx,a[1]+t1*dy]]};
   const segs=[];for(const o of out){if(o.k!=='l')continue;for(let i=1;i<o.p.length;i++){const c=clip(T(o.p[i-1]),T(o.p[i]));if(c&&Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])>0.5)segs.push(c)}}
   return segs}
-function pairLines(segs,mmpx,targets){const minL=150/mmpx;
+function pairLines(segs,mmpx,targets,opt){opt=opt||{};const minL=150/mmpx;
   let L=segs.map(([a,b])=>{let th=Math.atan2(b[1]-a[1],b[0]-a[0]);if(th<0)th+=Math.PI;if(th>=Math.PI-1e-9)th-=Math.PI;const c=Math.cos(th),s_=Math.sin(th);const r=-a[0]*s_+a[1]*c;let t0=a[0]*c+a[1]*s_,t1=b[0]*c+b[1]*s_;if(t0>t1)[t0,t1]=[t1,t0];return {th,r,t0,t1}});
   // 같은 직선 위 조각(점선 등) 합치기
   L.sort((p,q)=>p.th-q.th||p.r-q.r||p.t0-q.t0);const M=[];const atol=0.006,rtol=4/mmpx,gap=400/mmpx;
@@ -614,7 +617,7 @@ function pairLines(segs,mmpx,targets){const minL=150/mmpx;
   const lines=M.filter(m=>m.t1-m.t0>minL);const pairs=[];
   for(let i=0;i<lines.length;i++)for(let j=i+1;j<lines.length;j++){const a=lines[i],b=lines[j];let dth=Math.abs(a.th-b.th);dth=Math.min(dth,Math.PI-dth);if(dth>atol)continue;
     let rb=b.r;if(Math.abs(a.th-b.th)>Math.PI/2)rb=-rb;const d=Math.abs(a.r-rb)*mmpx;
-    const tg=targets.find(t=>Math.abs(d-t.w)<=Math.max(10,t.w*0.04));if(!tg)continue;const o0=Math.max(a.t0,b.t0),o1=Math.min(a.t1,b.t1);if((o1-o0)*mmpx<Math.max(1000,d*2))continue;pairs.push({a,b,i,j,d,tg,o0,o1,rm:(a.r+rb)/2,len:o1-o0})}
+    const tg=opt.any?(d>=100&&d<=1500?targets[0]:null):targets.find(t=>Math.abs(d-t.w)<=Math.max(15,t.w*0.06));if(!tg)continue;const o0=Math.max(a.t0,b.t0),o1=Math.min(a.t1,b.t1);if((o1-o0)*mmpx<(opt.minLen||Math.max(600,d*1.5)))continue;pairs.push({a,b,i,j,d,tg,o0,o1,rm:(a.r+rb)/2,len:o1-o0})}
   pairs.sort((p,q)=>q.len-p.len);const used=new Map();const res=[];
   const useOf=(id,o0,o1)=>(used.get(id)||[]).reduce((s,[u0,u1])=>s+Math.max(0,Math.min(o1,u1)-Math.max(o0,u0)),0);
   for(const p of pairs){const ov=Math.max(useOf(p.i,p.o0,p.o1),useOf(p.j,p.o0,p.o1));if(ov>(p.o1-p.o0)*0.3)continue;
@@ -628,6 +631,22 @@ function snapCol(segs,p,B,H){const R=Math.max(B,H)*3;const near=segs.filter(([a,
       const v1=[es[i][1][0]-es[i][0][0],es[i][1][1]-es[i][0][1]],v2=[es[j][1][0]-es[j][0][0],es[j][1][1]-es[j][0][1]];if(Math.abs(v1[0]*v2[1]-v1[1]*v2[0])>0.05*w*w)continue;
       const c=[(m1[0]+m2[0])/2,(m1[1]+m2[1])/2];const dd=Math.hypot(c[0]-p[0],c[1]-p[1]);if(!best||dd<best.dd)best={c,dd}}}
   return best&&best.dd<R?best.c:null}
+function mergeLines(cs,mmpx){const out=[];const ang=c=>{let a=Math.atan2(c.pts[1][1]-c.pts[0][1],c.pts[1][0]-c.pts[0][0]);if(a<0)a+=Math.PI;return a%Math.PI};
+  for(const c of cs){const a=ang(c);const m=out.find(o=>o.l.code===c.l.code&&Math.min(Math.abs(ang(o)-a),Math.PI-Math.abs(ang(o)-a))<0.03&&segD([(c.pts[0][0]+c.pts[1][0])/2,(c.pts[0][1]+c.pts[1][1])/2],o.pts[0],o.pts[1])*mmpx<Math.max(c.w,o.w)*1.6);
+    if(m){const ux=Math.cos(ang(m)),uy=Math.sin(ang(m));const pr=p=>p[0]*ux+p[1]*uy;const ps=[...m.pts,...c.pts].sort((p,q)=>pr(p)-pr(q));const o0=m.pts[0];const off=-o0[0]*uy+o0[1]*ux;const P_=t=>[t*ux-off*uy,t*uy+off*ux];m.pts=[P_(pr(ps[0])),P_(pr(ps[3]))]}else out.push({...c,pts:c.pts.map(p=>[...p])})}
+  return out}
+function clipPoly(seg,P){let cw=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];cw+=(b[0]-a[0])*(b[1]+a[1])}const sgn=cw>0?1:-1;
+  let convex=true;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],c=P[(i+2)%P.length];const z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(z*sgn>1e-9){convex=false;break}}
+  const [p0,p1]=seg;if(!convex){const m=[(p0[0]+p1[0])/2,(p0[1]+p1[1])/2];return inPoly(m,P)?seg:null}
+  let t0=0,t1=1;const d=[p1[0]-p0[0],p1[1]-p0[1]];
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];const n=[(b[1]-a[1])*sgn*-1,-(b[0]-a[0])*sgn*-1];const num=n[0]*(a[0]-p0[0])+n[1]*(a[1]-p0[1]);const den=n[0]*d[0]+n[1]*d[1];
+    if(Math.abs(den)<1e-12){if(num<0)return null;continue}const t=num/den;if(den<0){if(t>t0)t0=t}else{if(t<t1)t1=t}if(t0>t1)return null}
+  return [[p0[0]+t0*d[0],p0[1]+t0*d[1]],[p0[0]+t1*d[0],p0[1]+t1*d[1]]]}
+function openings(segs,P,mmpx){const L=segs.filter(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])*mmpx>1000);const res=[];const seen=[];
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const [a,b]=L[i],[c,d]=L[j];const m1=[(a[0]+b[0])/2,(a[1]+b[1])/2],m2=[(c[0]+d[0])/2,(c[1]+d[1])/2];
+    if(Math.hypot(m1[0]-m2[0],m1[1]-m2[1])*mmpx>80)continue;const l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(d[0]-c[0],d[1]-c[1]);if(Math.abs(l1-l2)>0.03*l1)continue;
+    const cr=Math.abs((b[0]-a[0])*(d[1]-c[1])-(b[1]-a[1])*(d[0]-c[0]));if(cr<0.2*l1*l2)continue;if(!inPoly(m1,P))continue;if(seen.some(q=>Math.hypot(q[0]-m1[0],q[1]-m1[1])*mmpx<300))continue;seen.push(m1);
+    res.push(0.5*cr*mmpx*mmpx/1e6)}return res}
 const codeKey=c=>String(c).replace(/\s*\(.*\)\s*$/,'').toUpperCase().replace(/\s+/g,'');
 async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTXT[sh.id];
   if(!toks||!toks.length){toast('이 도면은 글자 정보가 없어 자동으로 못 읽어요 (DWG·DXF 도면만 가능). 벽체·슬래브 버튼으로 직접 그려주세요');return}
@@ -648,19 +667,46 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   let segs=null;try{const z=await zoneSegs({sheetId:sh.id,pts:P});segs=z?z.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],P)):null}catch(e){logErr('segs',e)}
   // 기둥: 부호 위치 → 근처 기둥 단면 중심
   for(const h of H_.filter(h=>h.l.type==='기둥')){for(const p of h.pts){const c=segs&&h.l.B?snapCol(segs,p,(+h.l.B)/mmpx,(+h.l.H||+h.l.B)/mmpx):null;add({t:'기둥',pts:[c||p],code:h.l.code,h:H})}}
-  // 벽체·보: 두께(폭)만큼 떨어진 평행선 → 중심선 길이
-  const lh=H_.filter(h=>h.l.type==='벽체'||h.l.type==='보');let nolen=[];
+  // 벽체·보: 두께(폭)만큼 떨어진 평행선 → 중심선. 부호 글자 가까이 있는 것만 인정
+  const lh=H_.filter(h=>h.l.type==='벽체'||h.l.type==='보');let nolen=[],mism=[];const T0=+(S.set&&S.set.tol)||1800;const near=T0/mmpx;
   if(lh.length){if(!segs)nolen=lh.map(h=>h.l.code);else{const ws=new Map();for(const h of lh){const w=h.l.type==='벽체'?(+h.l.T||+h.l.B):(+h.l.B);if(!w)continue;(ws.get(w)||ws.set(w,[]).get(w)).push(h)}
-      const res=pairLines(segs,mmpx,[...ws.entries()].map(([w,hs])=>({w,ls:hs.map(x=>x.l),hs})));const got=new Set();
-      for(const r of res){let best=null;const mid=[(r.pts[0][0]+r.pts[1][0])/2,(r.pts[0][1]+r.pts[1][1])/2];for(const h of r.tg.hs)for(const p of h.pts){const d=Math.hypot(p[0]-mid[0],p[1]-mid[1]);if(!best||d<best.d)best={d,h}}
-        const l=(best?best.h:r.tg.hs[0]).l;got.add(l.code);add({t:l.type,pts:r.pts,code:l.code,h:l.type==='벽체'?H:0})}
+      const res=pairLines(segs,mmpx,[...ws.entries()].map(([w,hs])=>({w,ls:hs.map(x=>x.l),hs})));const got=new Set();const cand=[];
+      for(const r of res){let best=null;for(const h of r.tg.hs)for(const p of h.pts){const d=segD(p,r.pts[0],r.pts[1]);if(!best||d<best.d)best={d,h}}
+        if(!best||best.d>near)continue;cand.push({l:best.h.l,pts:r.pts,w:r.w})}
+      for(const c of mergeLines(cand,mmpx)){const pts=clipPoly(c.pts,P);if(!pts)continue;if(Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])*mmpx<300)continue;got.add(c.l.code);add({t:c.l.type,pts,code:c.l.code,h:c.l.type==='벽체'?H:0})}
+      // 두께가 맞는 선이 없으면: 부호 옆의 가장 가까운 평행선 쌍(두께 무관)으로 잡고 점선 표시
+      for(const h of lh){if(got.has(h.l.code))continue;const r=pairLines(segs,mmpx,[{w:0,ls:[h.l],hs:[h]}],{any:true,minLen:400});let best=null;
+        for(const q of r)for(const p of h.pts){const d=segD(p,q.pts[0],q.pts[1]);if(d<=near&&(!best||d<best.d))best={d,q}}
+        if(best){const pts=clipPoly(best.q.pts,P);if(pts){got.add(h.l.code);mism.push(`${codeKey(h.l.code)}(도면 ${Math.round(best.q.w)}mm / 일람표 ${h.l.type==='벽체'?(h.l.T||h.l.B):h.l.B}mm)`);add({t:h.l.type,pts,code:h.l.code,h:h.l.type==='벽체'?H:0,unk:1})}}}
       nolen=lh.map(h=>h.l.code).filter(c=>!got.has(c))}}
+  // 슬래브 공제: 영역 안 벽체 면적 + X 표시 개구부(EV·샤프트)
+  const slab=made.find(x=>x.t==='슬래브');if(slab){let wa=0;for(const x of S.shapes)if(x.sheetId===sh.id&&x.t==='벽체'){const l=libOf(x.code);const T=(+((l&&(l.T||l.B))||0))/1000;for(let i=1;i<x.pts.length;i++){const c=clipPoly([x.pts[i-1],x.pts[i]],P);if(c)wa+=Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])*mmpx/1000*T}}
+    const op=segs?openings(segs,P,mmpx):[];const oa=op.reduce((a,o)=>a+o,0);slab.ded=Math.round((wa+oa)*100)/100;slab.dedNote=`벽체 ${fmt(wa)}㎡ + 개구부 ${op.length}곳 ${fmt(oa)}㎡`}
   busy(null);save();renderAll();
-  const rows=new Map();for(const s of made){const c=calc(s);const r=rows.get(s.code)||{t:s.t,n:0,q:0,v:0};r.n++;r.q+=c.q;r.v+=c.vol;rows.set(s.code,r)}const tot=made.reduce((a,s)=>a+calc(s).vol,0);
-  modal('자동 계산 결과',`<table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">m³</th></tr>${[...rows].map(([c,r])=>`<tr><td><span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}</td><td>${esc(c)}</td><td class="n">${r.t==='기둥'?r.n+'개':r.t==='슬래브'?fmt(r.q)+'㎡':fmt(r.q)+'m'}</td><td class="n">${fmt(r.v)}</td></tr>`).join('')}<tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot)}</td></tr></table>
-    ${nolen.length?`<p class="note" style="margin-top:8px">⚠ <b>${esc([...new Set(nolen)].join(', '))}</b>: 부호는 찾았지만 도면 선에서 길이를 못 잡았어요. [${lh.some(h=>h.l.type==='벽체')?'벽체':'보'}] 버튼으로 직접 그려주세요.</p>`:''}
-    <p class="note">자동으로 그린 선·점은 도면에 표시돼요. [이동]으로 눌러 고치거나 지울 수 있어요.</p>`,()=>{},'확인');
-  $('#mC').textContent='되돌리기';$('#mC').onclick=()=>{const ids=new Set(made.map(s=>s.id));S.shapes=S.shapes.filter(s=>!ids.has(s.id));save();renderAll();$('#modal').classList.remove('on');toast('자동 계산을 되돌렸어요')}}
+  const rows=new Map();for(const x of made){const c=calc(x);const r=rows.get(x.code)||{t:x.t,n:0,q:0,v:0,ids:[],unk:0};r.n++;r.q+=c.q;r.v+=c.vol;r.ids.push(x.id);if(x.unk)r.unk++;rows.set(x.code,r)}
+  const RW=[...rows];
+  const tot=()=>RW.reduce((a,[c,r],i)=>a+($('#ar'+i)&&!$('#ar'+i).checked?0:r.v),0);
+  modal('자동 계산 결과',`<p class="note">뺄 부재는 체크를 끄세요.</p><table><tr><th></th><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">m³</th></tr>${RW.map(([c,r],i)=>`<tr><td><input type="checkbox" id="ar${i}" checked style="width:20px;height:20px"></td><td><span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}</td><td>${r.unk?'⚠ ':''}${esc(c)}</td><td class="n">${r.t==='기둥'?r.n+'개':r.t==='슬래브'?fmt(r.q)+'㎡':fmt(r.q)+'m'}</td><td class="n">${fmt(r.v)}</td></tr>`).join('')}<tr class="tot"><td></td><td colspan="3">합계</td><td class="n" id="atot">${fmt(tot())}</td></tr></table>
+    ${slab&&slab.ded?`<p class="note" style="margin-top:8px">슬래브 면적에서 <b>${fmt(slab.ded)}㎡</b>를 뺐어요 (${esc(slab.dedNote)}).</p>`:''}
+    ${mism.length?`<p class="note" style="color:#b45309">⚠ 두께가 일람표와 달라 가장 가까운 벽 선으로 잡았어요 (점선): ${esc(mism.join(', '))}</p>`:''}
+    ${nolen.length?`<div style="margin-top:8px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b>⚠ 길이를 못 잡은 부재</b><p class="note">${esc([...new Set(nolen.map(codeKey))].join(', '))} — 부호는 찾았지만 도면 선에서 벽을 못 찾았어요. 고르세요:</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${[...new Set(nolen)].map((c,i)=>`<button class="btn sm" data-pick="${esc(c)}">${esc(codeKey(c))} 벽 탭해서 잡기</button>`).join('')}</div>
+      <p class="note">버튼을 누르고 그 벽을 한 번 탭하면 앱이 벽 선을 찾아 길이를 재요. 안 되면 [벽체]로 직접 선을 그으세요.</p></div>`:''}`,
+    b=>{const rm=new Set();RW.forEach(([c,r],i)=>{if(!b.querySelector('#ar'+i).checked)r.ids.forEach(id=>rm.add(id))});if(rm.size){S.shapes=S.shapes.filter(x=>!rm.has(x.id));save();renderAll();toast(`${rm.size}개를 뺐어요`)}},'확인');
+  RW.forEach((_,i)=>$('#ar'+i).onchange=()=>{$('#atot').textContent=fmt(tot())});
+  $$('#mB [data-pick]').forEach(b=>b.onclick=()=>{$('#modal').classList.remove('on');startPick(b.dataset.pick)});
+  $('#mC').textContent='되돌리기';$('#mC').onclick=()=>{const ids=new Set(made.map(x=>x.id));S.shapes=S.shapes.filter(x=>!ids.has(x.id));save();renderAll();$('#modal').classList.remove('on');toast('자동 계산을 되돌렸어요')}}
+/* ---------- 탭 한 번으로 벽·보 잡기 ---------- */
+let pickCode=null;
+function startPick(code){const l=libOf(code);if(!l)return;pickCode=code;S.cur.t=l.type;S.cur.code[l.type]=code;renderOpts();setDrawBar(true,`${codeKey(code)}: 잡을 벽(보)을 한 번 탭하세요`);$('#dDone').style.display='none'}
+async function pickAt(w,code){const sh=curSheet();const l=libOf(code);if(!sh||!l)return false;const mmpx=sh.scale||1;const R=6000/mmpx;
+  const box=[[w[0]-R,w[1]-R],[w[0]+R,w[1]-R],[w[0]+R,w[1]+R],[w[0]-R,w[1]+R]];let segs=null;try{segs=await zoneSegs({sheetId:sh.id,pts:box})}catch(e){}
+  if(!segs){toast('이 도면은 선 정보가 없어요 (DWG·DXF만). [벽체]로 직접 그려주세요');return false}
+  const W=l.type==='벽체'?(+l.T||+l.B):(+l.B);let res=pairLines(segs,mmpx,[{w:W,ls:[l],hs:[]}],{minLen:300});let bestOf=r=>{let b=null;for(const q of r){const d=segD(w,q.pts[0],q.pts[1]);if(d*mmpx<=Math.max(q.w,300)*1.2&&(!b||d<b.d))b={d,q}}return b};
+  let b=bestOf(res),mis=false;if(!b){res=pairLines(segs,mmpx,[{w:0,ls:[l],hs:[]}],{any:true,minLen:300});b=bestOf(res);mis=!!b}
+  if(!b){toast('탭한 곳 근처에서 벽 선 두 줄을 못 찾았어요. 벽 가운데를 탭하거나 [벽체]로 직접 그려주세요');return false}
+  const x={id:uid(),sheetId:sh.id,t:l.type,pts:b.q.pts,code,h:l.type==='벽체'?(+S.cur.h['벽체']||+S.cur.h['자동']||0):0,unk:mis?1:0};S.shapes.push(x);save();renderAll();
+  toast(`${codeKey(code)} ${fmt(calc(x).q)}m${mis?` (도면 두께 ${Math.round(b.q.w)}mm ≠ 일람표 ${W}mm, 점선)`:''} · ${fmt(calc(x).vol)} m³`);return true}
 
 /* ---------- 그린 물량의 부호를 도면 글자에서 자동으로 잡기 ---------- */
 const PREFIX={'벽체':/^(CW|BW|DW|RW|EW|SW|W|PW|FW)\d/,'보':/^(G|B|SG|SB|WG|CG|TG|RG|GB|FG|FB|DB|TB|LB)\d/,'기둥':/^(C|SC|SRC|PC|AC)\d/,'슬래브':/^(S|DS|FS|MS|RS|ES|PS)\d/};
@@ -679,7 +725,7 @@ function autoCode(s,quiet){const sh=sheetOf(s);const toks=sh&&DXFTXT[sh.id];if(!
 /* ---------- 고치기 팝업 ---------- */
 function showPop(s,e){popId=s.id;draw();const c=calc(s);const P=$('#pop');const opts=S.lib.filter(l=>l.type===s.t);
   P.innerHTML=`<div style="display:flex;align-items:center"><span class="dot" style="background:${COLOR[s.t]}"></span><b>${s.t}</b><span style="margin-left:auto;font-weight:700">${c.warn?'⚠ '+c.warn:fmt(c.vol)+' m³'}</span></div>
-   <div class="note" style="margin-top:2px">${c.f?esc(c.f):s.t==='기둥'?'1개':fmt(c.q)+(s.t==='슬래브'?'㎡':'m')}</div>
+   <div class="note" style="margin-top:2px">${s.dedNote?esc('공제: '+s.dedNote)+'<br>':''}${c.f?esc(c.f):s.t==='기둥'?'1개':fmt(c.q)+(s.t==='슬래브'?'㎡':'m')}</div>
    <div class="r"><select id="pC">${opts.map(l=>`<option ${l.code===s.code?'selected':''}>${esc(l.code)}</option>`).join('')}${opts.some(l=>l.code===s.code)?'':`<option selected>${esc(s.code||'')}</option>`}</select>${s.t==='벽체'||s.t==='기둥'?`<input id="pH" type="number" inputmode="numeric" value="${s.h||''}" placeholder="높이">`:''}</div>
    <div class="r"><button class="btn sm dan" id="pD">삭제</button><button class="btn sm" id="pX" style="margin-left:auto">닫기</button></div>`;
   const r=$('#stage').getBoundingClientRect();let x=(e&&e.offsetX||r.width/2)+12,y=(e&&e.offsetY||r.height/2)+12;x=Math.min(x,r.width-260);y=Math.min(y,r.height-150);P.style.left=Math.max(6,x)+'px';P.style.top=Math.max(6,y)+'px';P.style.display='block';
@@ -691,13 +737,15 @@ function hidePop(){$('#pop').style.display='none';if(popId){popId=null;draw()}}
 $$('.types button').forEach(b=>b.onclick=()=>{finish();S.cur.t=b.dataset.t;hidePop();save();renderOpts();const sh=curSheet();if(sh&&!sh.scale&&S.cur.t!=='이동'&&S.cur.t!=='기둥')askScale()});
 function renderOpts(){const t=S.cur.t;$$('.types button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));const o=$('#opts');
   if(t==='이동'){o.style.display='none';return}o.style.display='flex';
-  if(t==='자동'){$('#code').style.display='none';$('#hgt').style.display='';$('#hgt').style.width='100%';$('#hgt').placeholder='벽체·기둥 높이 mm (예: 3000)';$('#hgt').value=S.cur.h['자동']||'';return}
+  if(t==='자동'){$('#pickT').style.display='none';$('#code').style.display='none';$('#hgt').style.display='';$('#hgt').style.width='100%';$('#hgt').placeholder='벽체·기둥 높이 mm (예: 3000)';$('#hgt').value=S.cur.h['자동']||'';return}
+  $('#pickT').style.display=(t==='벽체'||t==='보')?'':'none';$('#pickT').classList.toggle('on',!!S.cur.pick);
   $('#code').style.display='';$('#hgt').style.width='';$('#hgt').placeholder='높이 mm';const _r=sheetFloor(curSheet());let ls=S.lib.filter(l=>l.type===t);if(_r!=null){const f=ls.filter(l=>floorScore(l.code,_r)>1||(floorScore(l.code,_r)===1&&!/\(/.test(l.code)));if(f.length)ls=f}
   if(!ls.some(l=>l.code===S.cur.code[t])){const k=codeKey(S.cur.code[t]||'');S.cur.code[t]=((k&&ls.find(l=>codeKey(l.code)===k))||ls[0]||{}).code||''}
   $('#code').innerHTML=ls.map(l=>`<option value="${esc(l.code)}" ${l.code===S.cur.code[t]?'selected':''}>${esc(l.code)} · ${dimStr(l)}</option>`).join('')+`<option value="__add">${ls.length?'+ 부호 추가…':t+' 부호 추가…'}</option>`;
   if(!ls.length)$('#code').value='__add';
   const hh=t==='벽체'||t==='기둥';$('#hgt').style.display=hh?'':'none';if(hh)$('#hgt').value=S.cur.h[t]||''}
 $('#code').onchange=e=>{const t=S.cur.t;if(e.target.value==='__add'){addCode(t);renderOpts();return}S.cur.code[t]=e.target.value;save()};
+$('#pickT').onclick=()=>{S.cur.pick=!S.cur.pick;save();renderOpts();toast(S.cur.pick?'탭 모드: 벽·보를 한 번 탭하면 길이를 자동으로 재요':'선 긋기 모드')};
 $('#hgt').oninput=e=>{S.cur.h[S.cur.t]=+e.target.value||0;save()};
 function renderAll(){const sh=curSheet();$('#pgC').classList.toggle('on',!!S.check);if(!S.check)$('#pgC').textContent='점검';const n=S.sheets.length;$('#pager').style.display=n?'flex':'none';
   if(sh){const i=S.sheets.indexOf(sh);$('#pgN').textContent=`${n>1?(i+1)+'/'+n+' · ':''}${sh.name}`;$('#pgP').style.visibility=n>1?'':'hidden';$('#pgX').style.visibility=n>1?'':'hidden';$('#pgP').disabled=i<=0;$('#pgX').disabled=i>=n-1}
