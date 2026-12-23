@@ -111,7 +111,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.3.0';
+const APP_VER='2.3.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -224,6 +224,7 @@ function flatten(ents,blocks,tf,out,depth){
   for(const e of ents){
     switch(e.t){
       case 'LINE':out.push({k:'l',p:[ap(+gv(e,10),+gv(e,20)),ap(+gv(e,11),+gv(e,21))]});break;
+      case 'SOLID':{const c=[[10,20],[11,21],[13,23],[12,22]].map(([a,b])=>gv(e,a)!=null&&gv(e,a)!==''?ap(+gv(e,a),+gv(e,b)):null).filter(Boolean);if(c.length>=3)out.push({k:'h',rings:[c],solid:true});break}
       case 'LWPOLYLINE':{const xs=gall(e,10),ys=gall(e,20);const pts=xs.map((x,j)=>ap(x,ys[j]));if((+gv(e,70)||0)&1)pts.push(pts[0]);if(pts.length>1)out.push({k:'l',p:pts});break}
       case 'POLYLINE':poly={pts:[],closed:((+gv(e,70)||0)&1)};break;
       case 'VERTEX':if(poly)poly.pts.push(ap(+gv(e,10),+gv(e,20)));break;
@@ -607,8 +608,15 @@ async function zoneSegs(z){const sh=S.sheets.find(x=>x.id===z.sheetId);const F=s
   const out=await cadOut(sh.fileId,F);const {x0,y1,k}=CADT[sh.id];const T=p=>[(p[0]-x0)*k,(y1-p[1])*k];
   const xs=z.pts.map(p=>p[0]),ys=z.pts.map(p=>p[1]);const bx0=Math.min(...xs),bx1=Math.max(...xs),by0=Math.min(...ys),by1=Math.max(...ys);
   const clip=(a,b)=>{let t0=0,t1=1;const dx=b[0]-a[0],dy=b[1]-a[1];for(const [pp,q] of [[-dx,a[0]-bx0],[dx,bx1-a[0]],[-dy,a[1]-by0],[dy,by1-a[1]]]){if(pp===0){if(q<0)return null}else{const r=q/pp;if(pp<0){if(r>t1)return null;if(r>t0)t0=r}else{if(r<t0)return null;if(r<t1)t1=r}}}return [[a[0]+t0*dx,a[1]+t0*dy],[a[0]+t1*dx,a[1]+t1*dy]]};
-  const segs=[];for(const o of out){if(o.k!=='l')continue;for(let i=1;i<o.p.length;i++){const c=clip(T(o.p[i-1]),T(o.p[i]));if(c&&Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])>0.5)segs.push(c)}}
-  return segs}
+  const mm=(sh.scale||1);const segs=[];const hatch=[];let sym=0;
+  for(const o of out){
+    if(o.k==='h'&&o.solid){for(const r of o.rings){const q=r.map(T);if(q.some(p=>p[0]>=bx0&&p[0]<=bx1&&p[1]>=by0&&p[1]<=by1)||inPoly([(bx0+bx1)/2,(by0+by1)/2],q))hatch.push(q)}continue}
+    if(o.k!=='l')continue;const pp=o.p.map(T);
+    // 작은 닫힌 도형(부호 원·타원·삼각형·단면표시)은 벽 선이 아님
+    if(pp.length>=4){const f=pp[0],l=pp[pp.length-1];if(Math.hypot(f[0]-l[0],f[1]-l[1])*mm<5){const xs=pp.map(p=>p[0]),ys=pp.map(p=>p[1]);const w=(Math.max(...xs)-Math.min(...xs))*mm,h=(Math.max(...ys)-Math.min(...ys))*mm;const mx=Math.max(w,h),mn=Math.min(w,h);
+      const nv=pp.length-1;let per=0;for(let i=1;i<pp.length;i++)per+=Math.hypot(pp[i][0]-pp[i-1][0],pp[i][1]-pp[i-1][1])*mm;if(mx<=2500&&mn>150&&(nv===3||(nv>=8&&per/nv<mx/3))){sym++;continue}}}
+    for(let i=1;i<pp.length;i++){const c=clip(pp[i-1],pp[i]);if(c&&Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])>0.5)segs.push(c)}}
+  segs.hatch=hatch;segs.sym=sym;return segs}
 function pairLines(segs,mmpx,targets,opt){opt=opt||{};const minL=150/mmpx;
   let L=segs.map(([a,b])=>{let th=Math.atan2(b[1]-a[1],b[0]-a[0]);if(th<0)th+=Math.PI;if(th>=Math.PI-1e-9)th-=Math.PI;const c=Math.cos(th),s_=Math.sin(th);const r=-a[0]*s_+a[1]*c;let t0=a[0]*c+a[1]*s_,t1=b[0]*c+b[1]*s_;if(t0>t1)[t0,t1]=[t1,t0];return {th,r,t0,t1}});
   // 같은 직선 위 조각(점선 등) 합치기
@@ -631,8 +639,9 @@ function snapCol(segs,p,B,H){const R=Math.max(B,H)*3;const near=segs.filter(([a,
       const v1=[es[i][1][0]-es[i][0][0],es[i][1][1]-es[i][0][1]],v2=[es[j][1][0]-es[j][0][0],es[j][1][1]-es[j][0][1]];if(Math.abs(v1[0]*v2[1]-v1[1]*v2[0])>0.05*w*w)continue;
       const c=[(m1[0]+m2[0])/2,(m1[1]+m2[1])/2];const dd=Math.hypot(c[0]-p[0],c[1]-p[1]);if(!best||dd<best.dd)best={c,dd}}}
   return best&&best.dd<R?best.c:null}
-function mergeLines(cs,mmpx){const out=[];const ang=c=>{let a=Math.atan2(c.pts[1][1]-c.pts[0][1],c.pts[1][0]-c.pts[0][0]);if(a<0)a+=Math.PI;return a%Math.PI};
-  for(const c of cs){const a=ang(c);const m=out.find(o=>o.l.code===c.l.code&&Math.min(Math.abs(ang(o)-a),Math.PI-Math.abs(ang(o)-a))<0.03&&segD([(c.pts[0][0]+c.pts[1][0])/2,(c.pts[0][1]+c.pts[1][1])/2],o.pts[0],o.pts[1])*mmpx<Math.max(c.w,o.w)*1.6);
+function mergeLines(cs,mmpx){const out=[];const near1=(c,o,a)=>{const ux=Math.cos(a),uy=Math.sin(a);const m=[(c.pts[0][0]+c.pts[1][0])/2,(c.pts[0][1]+c.pts[1][1])/2];const perp=Math.abs((m[0]-o.pts[0][0])*-uy+(m[1]-o.pts[0][1])*ux)*mmpx;if(perp>Math.max(c.w,o.w)*1.6)return false;
+    const pr=p=>p[0]*ux+p[1]*uy;const a0=Math.min(pr(c.pts[0]),pr(c.pts[1])),a1=Math.max(pr(c.pts[0]),pr(c.pts[1])),b0=Math.min(pr(o.pts[0]),pr(o.pts[1])),b1=Math.max(pr(o.pts[0]),pr(o.pts[1]));return (Math.max(a0,b0)-Math.min(a1,b1))*mmpx<Math.max(400,Math.max(c.w,o.w)*2)};const ang=c=>{let a=Math.atan2(c.pts[1][1]-c.pts[0][1],c.pts[1][0]-c.pts[0][0]);if(a<0)a+=Math.PI;return a%Math.PI};
+  for(const c of cs){const a=ang(c);const m=out.find(o=>o.l.code===c.l.code&&Math.min(Math.abs(ang(o)-a),Math.PI-Math.abs(ang(o)-a))<0.03&&near1(c,o,a));
     if(m){const ux=Math.cos(ang(m)),uy=Math.sin(ang(m));const pr=p=>p[0]*ux+p[1]*uy;const ps=[...m.pts,...c.pts].sort((p,q)=>pr(p)-pr(q));const o0=m.pts[0];const off=-o0[0]*uy+o0[1]*ux;const P_=t=>[t*ux-off*uy,t*uy+off*ux];m.pts=[P_(pr(ps[0])),P_(pr(ps[3]))]}else out.push({...c,pts:c.pts.map(p=>[...p])})}
   return out}
 function clipPoly(seg,P){let cw=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];cw+=(b[0]-a[0])*(b[1]+a[1])}const sgn=cw>0?1:-1;
@@ -664,7 +673,9 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const made=[];const add=s=>{s.id=uid();s.sheetId=sh.id;s.auto=1;S.shapes.push(s);made.push(s)};
   // 슬래브: 가장 많이 보이는 부호 하나로 영역 면적 × 두께
   const sl=H_.filter(h=>h.l.type==='슬래브').sort((a,b)=>b.pts.length-a.pts.length);if(sl.length)add({t:'슬래브',pts:P.map(p=>[...p]),code:sl[0].l.code,h:0});
-  let segs=null;try{const z=await zoneSegs({sheetId:sh.id,pts:P});segs=z?z.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],P)):null}catch(e){logErr('segs',e)}
+  let segs=null,hatch=[];try{const z=await zoneSegs({sheetId:sh.id,pts:P});if(z){hatch=z.hatch||[];segs=z.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],P))}}catch(e){logErr('segs',e)}
+  // 벽이 검게 칠해진 도면이면: 칠해진 곳 위의 선만 벽으로 인정
+  const inH=pts=>{if(!hatch.length)return false;let n=0;for(const t of [0.25,0.5,0.75]){const q=[pts[0][0]+(pts[1][0]-pts[0][0])*t,pts[0][1]+(pts[1][1]-pts[0][1])*t];if(hatch.some(r=>inPoly(q,r)))n++}return n>=2};let offH=0,hm=false;
   // 기둥: 부호 위치 → 근처 기둥 단면 중심
   for(const h of H_.filter(h=>h.l.type==='기둥')){for(const p of h.pts){const c=segs&&h.l.B?snapCol(segs,p,(+h.l.B)/mmpx,(+h.l.H||+h.l.B)/mmpx):null;add({t:'기둥',pts:[c||p],code:h.l.code,h:H})}}
   // 벽체·보: 두께(폭)만큼 떨어진 평행선 → 중심선. 부호 글자 가까이 있는 것만 인정
@@ -673,10 +684,12 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
       const res=pairLines(segs,mmpx,[...ws.entries()].map(([w,hs])=>({w,ls:hs.map(x=>x.l),hs})));const got=new Set();const cand=[];
       for(const r of res){let best=null;for(const h of r.tg.hs)for(const p of h.pts){const d=segD(p,r.pts[0],r.pts[1]);if(!best||d<best.d)best={d,h}}
         if(!best||best.d>near)continue;cand.push({l:best.h.l,pts:r.pts,w:r.w})}
+      hm=hatch.length&&cand.filter(c=>inH(c.pts)).length>=Math.max(1,cand.length*0.4);
+      if(hm){const k=cand.length;for(let i=cand.length-1;i>=0;i--)if(!inH(cand[i].pts))cand.splice(i,1);offH+=k-cand.length}
       for(const c of mergeLines(cand,mmpx)){const pts=clipPoly(c.pts,P);if(!pts)continue;if(Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])*mmpx<300)continue;got.add(c.l.code);add({t:c.l.type,pts,code:c.l.code,h:c.l.type==='벽체'?H:0})}
       // 두께가 맞는 선이 없으면: 부호 옆의 가장 가까운 평행선 쌍(두께 무관)으로 잡고 점선 표시
       for(const h of lh){if(got.has(h.l.code))continue;const r=pairLines(segs,mmpx,[{w:0,ls:[h.l],hs:[h]}],{any:true,minLen:400});let best=null;
-        for(const q of r)for(const p of h.pts){const d=segD(p,q.pts[0],q.pts[1]);if(d<=near&&(!best||d<best.d))best={d,q}}
+        for(const q of r){if(hm&&!inH(q.pts))continue;for(const p of h.pts){const d=segD(p,q.pts[0],q.pts[1]);if(d<=near&&(!best||d<best.d))best={d,q}}}
         if(best){const pts=clipPoly(best.q.pts,P);if(pts){got.add(h.l.code);mism.push(`${codeKey(h.l.code)}(도면 ${Math.round(best.q.w)}mm / 일람표 ${h.l.type==='벽체'?(h.l.T||h.l.B):h.l.B}mm)`);add({t:h.l.type,pts,code:h.l.code,h:h.l.type==='벽체'?H:0,unk:1})}}}
       nolen=lh.map(h=>h.l.code).filter(c=>!got.has(c))}}
   // 슬래브 공제: 영역 안 벽체 면적 + X 표시 개구부(EV·샤프트)
@@ -688,6 +701,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const tot=()=>RW.reduce((a,[c,r],i)=>a+($('#ar'+i)&&!$('#ar'+i).checked?0:r.v),0);
   modal('자동 계산 결과',`<p class="note">뺄 부재는 체크를 끄세요.</p><table><tr><th></th><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">m³</th></tr>${RW.map(([c,r],i)=>`<tr><td><input type="checkbox" id="ar${i}" checked style="width:20px;height:20px"></td><td><span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}</td><td>${r.unk?'⚠ ':''}${esc(c)}</td><td class="n">${r.t==='기둥'?r.n+'개':r.t==='슬래브'?fmt(r.q)+'㎡':fmt(r.q)+'m'}</td><td class="n">${fmt(r.v)}</td></tr>`).join('')}<tr class="tot"><td></td><td colspan="3">합계</td><td class="n" id="atot">${fmt(tot())}</td></tr></table>
     ${slab&&slab.ded?`<p class="note" style="margin-top:8px">슬래브 면적에서 <b>${fmt(slab.ded)}㎡</b>를 뺐어요 (${esc(slab.dedNote)}).</p>`:''}
+    ${offH?`<p class="note">칠해진 벽이 아닌 선 ${offH}곳은 벽에서 뺐어요.</p>`:''}
     ${mism.length?`<p class="note" style="color:#b45309">⚠ 두께가 일람표와 달라 가장 가까운 벽 선으로 잡았어요 (점선): ${esc(mism.join(', '))}</p>`:''}
     ${nolen.length?`<div style="margin-top:8px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b>⚠ 길이를 못 잡은 부재</b><p class="note">${esc([...new Set(nolen.map(codeKey))].join(', '))} — 부호는 찾았지만 도면 선에서 벽을 못 찾았어요. 고르세요:</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${[...new Set(nolen)].map((c,i)=>`<button class="btn sm" data-pick="${esc(c)}">${esc(codeKey(c))} 벽 탭해서 잡기</button>`).join('')}</div>
