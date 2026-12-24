@@ -111,7 +111,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.3.1';
+const APP_VER='2.4.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -701,6 +701,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const tot=()=>RW.reduce((a,[c,r],i)=>a+($('#ar'+i)&&!$('#ar'+i).checked?0:r.v),0);
   modal('자동 계산 결과',`<p class="note">뺄 부재는 체크를 끄세요.</p><table><tr><th></th><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">m³</th></tr>${RW.map(([c,r],i)=>`<tr><td><input type="checkbox" id="ar${i}" checked style="width:20px;height:20px"></td><td><span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}</td><td>${r.unk?'⚠ ':''}${esc(c)}</td><td class="n">${r.t==='기둥'?r.n+'개':r.t==='슬래브'?fmt(r.q)+'㎡':fmt(r.q)+'m'}</td><td class="n">${fmt(r.v)}</td></tr>`).join('')}<tr class="tot"><td></td><td colspan="3">합계</td><td class="n" id="atot">${fmt(tot())}</td></tr></table>
     ${slab&&slab.ded?`<p class="note" style="margin-top:8px">슬래브 면적에서 <b>${fmt(slab.ded)}㎡</b>를 뺐어요 (${esc(slab.dedNote)}).</p>`:''}
+    <button class="btn sm" id="a3d" style="margin-top:8px">🧊 선택 영역 3D로 보기</button>
     ${offH?`<p class="note">칠해진 벽이 아닌 선 ${offH}곳은 벽에서 뺐어요.</p>`:''}
     ${mism.length?`<p class="note" style="color:#b45309">⚠ 두께가 일람표와 달라 가장 가까운 벽 선으로 잡았어요 (점선): ${esc(mism.join(', '))}</p>`:''}
     ${nolen.length?`<div style="margin-top:8px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b>⚠ 길이를 못 잡은 부재</b><p class="note">${esc([...new Set(nolen.map(codeKey))].join(', '))} — 부호는 찾았지만 도면 선에서 벽을 못 찾았어요. 고르세요:</p>
@@ -708,8 +709,59 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
       <p class="note">버튼을 누르고 그 벽을 한 번 탭하면 앱이 벽 선을 찾아 길이를 재요. 안 되면 [벽체]로 직접 선을 그으세요.</p></div>`:''}`,
     b=>{const rm=new Set();RW.forEach(([c,r],i)=>{if(!b.querySelector('#ar'+i).checked)r.ids.forEach(id=>rm.add(id))});if(rm.size){S.shapes=S.shapes.filter(x=>!rm.has(x.id));save();renderAll();toast(`${rm.size}개를 뺐어요`)}},'확인');
   RW.forEach((_,i)=>$('#ar'+i).onchange=()=>{$('#atot').textContent=fmt(tot())});
+  $('#a3d').onclick=()=>{const off=new Set();RW.forEach(([c,r],i)=>{if(!$('#ar'+i).checked)r.ids.forEach(id=>off.add(id))});const ids=new Set(made.map(x=>x.id));view3D(S.shapes.filter(x=>ids.has(x.id)&&!off.has(x.id)),P,'선택 영역')};
   $$('#mB [data-pick]').forEach(b=>b.onclick=()=>{$('#modal').classList.remove('on');startPick(b.dataset.pick)});
   $('#mC').textContent='되돌리기';$('#mC').onclick=()=>{const ids=new Set(made.map(x=>x.id));S.shapes=S.shapes.filter(x=>!ids.has(x.id));save();renderAll();$('#modal').classList.remove('on');toast('자동 계산을 되돌렸어요')}}
+/* ---------- 3D 보기 ---------- */
+function v3Build(list,area){const P=[];let top=0,slT=0;const L_=s=>libOf(s.code)||{};let K=1;
+  for(const s of list){const sh=sheetOf(s);const k=sh&&sh.scale||1;K=k;const l=L_(s);const M=p=>[p[0]*k,-p[1]*k];const vol=calc(s).vol;
+    if(s.t==='벽체'){const T=+(l.T||l.B)||200,h=+s.h||3000;top=Math.max(top,h);for(let i=1;i<s.pts.length;i++){const a=M(s.pts[i-1]),b=M(s.pts[i]);const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const nx=-(b[1]-a[1])/L*T/2,ny=(b[0]-a[0])/L*T/2;
+      P.push({b:[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]],z0:0,z1:h,t:s.t,code:s.code,unk:s.unk,vol:i===1?vol:0})}}
+    else if(s.t==='기둥'){const B=+l.B||600,H=+l.H||B,h=+s.h||3000;top=Math.max(top,h);const c=M(s.pts[0]);P.push({b:[[c[0]-B/2,c[1]-H/2],[c[0]+B/2,c[1]-H/2],[c[0]+B/2,c[1]+H/2],[c[0]-B/2,c[1]+H/2]],z0:0,z1:h,t:s.t,code:s.code,vol})}}
+  top=top||3000;
+  for(const s of list){if(s.t!=='슬래브')continue;const k=(sheetOf(s)||{}).scale||1;const T=+L_(s).T||200;slT=Math.max(slT,T);P.push({b:s.pts.map(p=>[p[0]*k,-p[1]*k]),z0:top,z1:top+T,t:s.t,code:s.code,vol:calc(s).vol})}
+  for(const s of list){if(s.t!=='보')continue;const k=(sheetOf(s)||{}).scale||1;const l=L_(s);const B=+l.B||400,H=+l.H||600;const z1=top+slT;const M=p=>[p[0]*k,-p[1]*k];
+    for(let i=1;i<s.pts.length;i++){const a=M(s.pts[i-1]),b=M(s.pts[i]);const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const nx=-(b[1]-a[1])/L*B/2,ny=(b[0]-a[0])/L*B/2;
+      P.push({b:[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]],z0:z1-H,z1,t:s.t,code:s.code,vol:i===1?calc(s).vol:0})}}
+  const ground=area?area.map(p=>[p[0]*K,-p[1]*K]):null;return {P,ground}}
+function view3D(list,area,title){list=list.filter(s=>s.pts&&s.pts.length);if(!list.length){toast('3D로 보여줄 물량이 없어요');return}
+  const {P,ground}=v3Build(list,area);let el=$('#v3');if(!el){el=document.createElement('div');el.id='v3';document.body.appendChild(el)}
+  el.style.cssText='position:fixed;inset:0;z-index:9999;background:#f8fafc;display:flex;flex-direction:column;touch-action:none';
+  const types=[...new Set(P.map(p=>p.t))];const vis={};types.forEach(t=>vis[t]=true);let labels=true;
+  const tot=P.reduce((a,p)=>a+(p.vol||0),0);
+  el.innerHTML=`<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid #e5e7eb"><b style="flex:1">${esc(title||'3D 보기')} · ${fmt(tot)} m³</b><button class="btn sm" id="v3R">처음 각도</button><button class="btn sm" id="v3X">닫기</button></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px">${types.map(t=>`<button class="btn sm" data-v3="${t}" style="border-color:${COLOR[t]}"><span class="dot" style="background:${COLOR[t]}"></span>${t}</button>`).join('')}<button class="btn sm" id="v3L">부호 표시</button></div>
+   <canvas id="v3C" style="flex:1;width:100%;touch-action:none"></canvas>
+   <p class="note" style="padding:6px 12px">한 손가락으로 돌리고, 두 손가락으로 확대·축소해요. 위 버튼으로 부재별로 켜고 끌 수 있어요.</p>`;
+  const cv3=$('#v3C'),g=cv3.getContext('2d');
+  // 중심·크기
+  const xs=[],ys=[];let zmax=0;for(const p of P){for(const q of p.b){xs.push(q[0]);ys.push(q[1])}zmax=Math.max(zmax,p.z1)}if(ground)for(const q of ground){xs.push(q[0]);ys.push(q[1])}
+  const cx0=(Math.min(...xs)+Math.max(...xs))/2,cy0=(Math.min(...ys)+Math.max(...ys))/2,span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),zmax,1);
+  let yaw=-0.6,pitch=0.6,zoom=1;const L=(()=>{const v=[0.35,-0.55,0.75];const n=Math.hypot(...v);return v.map(x=>x/n)})();
+  const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16);const c=[n>>16,(n>>8)&255,n&255].map(x=>Math.round(Math.min(255,x*f+(1-f)*40)));return `rgb(${c})`};
+  function draw(){const dpr=devicePixelRatio||1;const W=cv3.clientWidth,H=cv3.clientHeight;cv3.width=W*dpr;cv3.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+    const s=Math.min(W,H)/span*0.75*zoom;const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const pj=(x,y,z)=>{x-=cx0;y-=cy0;z-=zmax/2;const x1=x*cy-y*sy,y1=x*sy+y*cy;return [W/2+x1*s,H/2-(z*cp+y1*sp)*s,-y1*cp+z*sp]};
+    if(ground){g.beginPath();ground.forEach((q,i)=>{const a=pj(q[0],q[1],0);i?g.lineTo(a[0],a[1]):g.moveTo(a[0],a[1])});g.closePath();g.fillStyle='rgba(124,58,237,0.06)';g.fill();g.setLineDash([6,4]);g.strokeStyle='#7c3aed';g.stroke();g.setLineDash([])}
+    const F=[];for(const p of P){if(!vis[p.t])continue;const n=p.b.length;const col=COLOR[p.t]||'#64748b';const al=p.t==='슬래브'?0.55:0.95;
+      const add=(pts,nrm)=>{const q=pts.map(v=>pj(...v));const d=q.reduce((a,v)=>a+v[2],0)/q.length;const f=0.5+0.5*Math.max(0,nrm[0]*L[0]+nrm[1]*L[1]+nrm[2]*L[2]);F.push({q,d,fill:shade(col,f),al,unk:p.unk})};
+      add(p.b.map(v=>[v[0],v[1],p.z1]),[0,0,1]);add(p.b.map(v=>[v[0],v[1],p.z0]),[0,0,-1]);
+      let ar=0;for(let i=0;i<n;i++){const a=p.b[i],b=p.b[(i+1)%n];ar+=(b[0]-a[0])*(b[1]+a[1])}const o=ar>0?1:-1;
+      for(let i=0;i<n;i++){const a=p.b[i],b=p.b[(i+1)%n];const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;add([[a[0],a[1],p.z0],[b[0],b[1],p.z0],[b[0],b[1],p.z1],[a[0],a[1],p.z1]],[-dy/l*o,dx/l*o,0])}}
+    F.sort((a,b)=>a.d-b.d);for(const f of F){g.beginPath();f.q.forEach((v,i)=>i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]));g.closePath();g.globalAlpha=f.al;g.fillStyle=f.fill;g.fill();g.globalAlpha=1;g.lineWidth=0.6;g.strokeStyle='rgba(15,23,42,0.35)';if(f.unk)g.setLineDash([4,3]);g.stroke();g.setLineDash([])}
+    if(labels){g.font='bold 12px sans-serif';g.textAlign='center';const seen=new Set();for(const p of P){if(!vis[p.t])continue;const c=p.b.reduce((a,v)=>[a[0]+v[0]/p.b.length,a[1]+v[1]/p.b.length],[0,0]);const q=pj(c[0],c[1],p.z1);const key=p.code+'|'+Math.round(q[0]/30)+'|'+Math.round(q[1]/30);if(seen.has(key))continue;seen.add(key);
+      const t=codeKey(p.code);const w=g.measureText(t).width+8;g.fillStyle='rgba(255,255,255,0.85)';g.fillRect(q[0]-w/2,q[1]-16,w,16);g.fillStyle=COLOR[p.t]||'#111';g.fillText(t,q[0],q[1]-4)}}}
+  const pts=new Map();let last=null,pd=0;
+  cv3.onpointerdown=e=>{cv3.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===2){const [a,b]=[...pts.values()];pd=Math.hypot(a[0]-b[0],a[1]-b[1])}last=[e.clientX,e.clientY]};
+  cv3.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size>=2){const [a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd){zoom=Math.max(0.2,Math.min(20,zoom*d/pd))}pd=d}
+    else if(last){yaw+=(e.clientX-last[0])*0.01;pitch=Math.max(0.05,Math.min(Math.PI/2,pitch+(e.clientY-last[1])*0.01))}last=[e.clientX,e.clientY];requestAnimationFrame(draw)};
+  cv3.onpointerup=cv3.onpointercancel=e=>{pts.delete(e.pointerId);pd=0;last=null};
+  cv3.onwheel=e=>{e.preventDefault();zoom=Math.max(0.2,Math.min(20,zoom*(e.deltaY<0?1.15:1/1.15)));draw()};
+  $$('#v3 [data-v3]').forEach(b=>b.onclick=()=>{const t=b.dataset.v3;vis[t]=!vis[t];b.style.opacity=vis[t]?1:0.4;draw()});
+  $('#v3L').onclick=()=>{labels=!labels;$('#v3L').style.opacity=labels?1:0.4;draw()};
+  $('#v3R').onclick=()=>{yaw=-0.6;pitch=0.6;zoom=1;draw()};$('#v3X').onclick=()=>{el.remove();window.removeEventListener('resize',draw)};
+  window.addEventListener('resize',draw);requestAnimationFrame(draw)}
 /* ---------- 탭 한 번으로 벽·보 잡기 ---------- */
 let pickCode=null;
 function startPick(code){const l=libOf(code);if(!l)return;pickCode=code;S.cur.t=l.type;S.cur.code[l.type]=code;renderOpts();setDrawBar(true,`${codeKey(code)}: 잡을 벽(보)을 한 번 탭하세요`);$('#dDone').style.display='none'}
@@ -777,8 +829,10 @@ function renderSum(){const R=summary();const tot=R.reduce((a,r)=>a+r.vol,0);cons
    <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
    ${(()=>{const u=S.shapes.filter(x=>x.unk);return u.length?`<p style="margin-top:10px;color:#b45309"><b>⚠ 자동 인식 못 함 ${u.length}개</b> — 근처에서 부호를 못 찾아 아래 칸 부호로 계산했어요 (${esc([...new Set(u.map(x=>x.code))].join(', '))}). 도면에서 점선으로 보여요. [이동]으로 눌러 부호를 확인하세요.</p>`:''})()}
    <p class="note" style="margin-top:12px">⚠ 표시는 두께·크기·높이·축척이 없어 0으로 계산된 항목이에요. 도면에서 [이동]으로 눌러 고칠 수 있어요.</p>
+   <button class="btn sm" id="sum3d" style="margin-top:10px">🧊 지금 도면 물량 3D로 보기</button><br>
    <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button> <button class="btn sm dan" id="allDoc" style="margin-top:6px">불러온 도면 전체 삭제</button><p class="note">앱 버전 ${APP_VER}</p>`;
   $('#allDoc').onclick=()=>{$('#shSum').classList.remove('on');if(!S.sheets.length){toast('불러온 도면이 없어요');return}$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};
+  $('#sum3d').onclick=()=>{const sh=curSheet();const L=S.shapes.filter(x=>sh&&x.sheetId===sh.id);if(!L.length){toast('지금 도면에 그린 물량이 없어요');return}$('#shSum').classList.remove('on');view3D(L,null,sh.name||'도면')};
   $('#allClr').onclick=()=>modal('전체 지우기',`<p>그린 물량 ${S.shapes.length}개를 모두 지울까요? 도면과 일람표는 남아요.</p>`,()=>{S.shapes=[];save();renderAll();renderSum()},'지우기')}
 $('#bSum').onclick=()=>{finish();renderSum();sheetOpen('#shSum')};
 $('#xlsx').onclick=async()=>{if(typeof XLSX==='undefined'){toast('엑셀 엔진을 불러오지 못했어요 (인터넷 확인)');return}const R=summary();const wb=XLSX.utils.book_new();
