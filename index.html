@@ -112,7 +112,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='2.9.1';
+const APP_VER='3.0.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -449,7 +449,7 @@ function calc(s){const l=libOf(s.code),sh=sheetOf(s),k=sh&&sh.scale||0;const r={
   if(s.t==='벽체'){if(!T||!h){r.warn=!T?'두께 없음':'높이 없음';return r}r.vol=r.q*T*h;r.f=`${fmt(r.q)}m × ${T} × ${h}`}
   else if(s.t==='슬래브'){if(!T){r.warn='두께 없음';return r}r.vol=r.q*T;r.f=s.ded?`(${fmt(r.area)} − 공제 ${fmt(s.ded)})㎡ × ${T}`:`${fmt(r.q)}㎡ × ${T}`}
   else if(s.t==='기둥'){if(!B||!h){r.warn=!B?'크기 없음':'높이 없음';return r}r.vol=B*H*h;r.f=`${B} × ${H} × ${h}`;if(As){r.vol-=As*h;r.f+=` − 철골`}}
-  else if(s.t==='보'){if(!B||!H){r.warn='크기 없음';return r}r.vol=r.q*B*H;r.f=`${fmt(r.q)}m × ${B} × ${H}`;if(As){r.vol-=As*r.q;r.f+=` − 철골`}}
+  else if(s.t==='보'){if(!B||!H){r.warn='크기 없음';return r}const st=(+s.slabT||0)/1000;const He=Math.max(0,H-st);r.vol=r.q*B*He;r.f=st?`${fmt(r.q)}m × ${B} × (${H} − 슬래브 ${st})`:`${fmt(r.q)}m × ${B} × ${H}`;if(As){r.vol-=As*r.q;r.f+=` − 철골`}}
   r.vol=Math.max(0,r.vol);return r}
 
 /* ---------- 도면 ---------- */
@@ -673,6 +673,18 @@ function openings(segs,P,mmpx){const L=segs.filter(([a,b])=>Math.hypot(b[0]-a[0]
     res.push(0.5*cr*mmpx*mmpx/1e6)}return res}
 const codeKey=c=>String(c).replace(/\s*\(.*\)\s*$/,'').toUpperCase().replace(/\s+/g,'');
 function labD(h,i,a,b){const p=h.pts[i];const d=segD(p,a,b);const r=(h.rots||[])[i];if(r==null)return d;const la=Math.atan2(b[1]-a[1],b[0]-a[0]);const c=Math.abs(Math.sin(la+r));return c>0.7?d*3+1e-9:d}
+/* ---------- 보·벽·슬래브 겹침 정리, 기둥 찾기 ---------- */
+function segInfo(p){const dx=p[1][0]-p[0][0],dy=p[1][1]-p[0][1],L=Math.hypot(dx,dy)||1;return {ux:dx/L,uy:dy/L,L}}
+function findCols(segs,P,sizes,mmpx){if(!segs||!sizes.length)return [];const out=[];const len=([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])*mmpx;const mid=([a,b])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  for(const [B,H] of sizes){for(const [w,o] of B===H?[[B,H]]:[[B,H],[H,B]]){const es=segs.filter(e=>Math.abs(len(e)-w)<=Math.max(20,w*0.05));
+    for(let i=0;i<es.length;i++)for(let j=i+1;j<es.length;j++){const m1=mid(es[i]),m2=mid(es[j]);const d=Math.hypot(m1[0]-m2[0],m1[1]-m2[1])*mmpx;if(Math.abs(d-o)>Math.max(20,o*0.05))continue;
+      const a=segInfo(es[i]),b=segInfo(es[j]);if(Math.abs(a.ux*b.uy-a.uy*b.ux)>0.05)continue;const vx=(m2[0]-m1[0])/(d/mmpx),vy=(m2[1]-m1[1])/(d/mmpx);if(Math.abs(vx*a.ux+vy*a.uy)>0.1)continue;
+      const c=[(m1[0]+m2[0])/2,(m1[1]+m2[1])/2];if(!inPoly(c,P))continue;if(out.some(q=>Math.hypot(q.c[0]-c[0],q.c[1]-c[1])*mmpx<Math.max(B,H)*0.6))continue;out.push({c,B:w===B?B:H,H:w===B?H:B})}}}
+  return out}
+function overlapSplit(w,b,mmpx){// 벽 w 중 보 b와 겹치는 구간 [t0,t1] (벽 길이 기준 0~1)
+  const a=segInfo(w.pts),c=segInfo(b.pts);if(Math.abs(a.ux*c.uy-a.uy*c.ux)>0.06)return null;
+  const off=Math.abs((b.pts[0][0]-w.pts[0][0])*-a.uy+(b.pts[0][1]-w.pts[0][1])*a.ux)*mmpx;const lw=libOf(w.code)||{},lb=libOf(b.code)||{};if(off>Math.max(+(lw.T||lw.B)||200,+lb.B||400)/2+60)return null;
+  const pr=p=>((p[0]-w.pts[0][0])*a.ux+(p[1]-w.pts[0][1])*a.uy)/a.L;let t0=pr(b.pts[0]),t1=pr(b.pts[1]);if(t0>t1)[t0,t1]=[t1,t0];t0=Math.max(0,t0);t1=Math.min(1,t1);if((t1-t0)*a.L*mmpx<300)return null;return [t0,t1]}
 let DBP=null;async function projDB(){if(DBP)return DBP;try{DBP=(await idbGet('projdb'))||{}}catch(e){DBP={}}return DBP}
 async function dbFor(sh){if(S.set.useDB===false||!sh)return null;const k=(String(sh.name).match(/S\d{2}-\d{3}/)||[])[0];if(!k)return null;const d=await projDB();return d[k]||null}
 function mapCode(code){if(libOf(code))return code;const k=codeKey(code);const ls=S.lib.filter(l=>codeKey(l.code)===k);if(!ls.length)return null;const m=String(code).match(/\(([^)]*)\)\s*$/);const r=m?fRank(m[1]):null;return (pickFloor(ls,r)||ls[0]).code}
@@ -722,6 +734,27 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
           for(const c of same){const pts=clipPoly(c.pts,P);if(!pts||Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])*mmpx<300)continue;k++;add({t:h.l.type,pts,code:h.l.code,h:H,unk:1,why:`일람표 두께(${h.l.T||h.l.B}mm)와 맞는 선이 없어 부호 옆 두 줄 선(간격 ${Math.round(W)}mm)으로 잡음 — 확인 필요`})}
           if(k){got.add(h.l.code);mism.push({code:h.l.code,w:Math.round(W/10)*10,lt:+(h.l.T||h.l.B)||0})}}}
       nolen=lh.map(h=>h.l.code).filter(c=>!got.has(c))}}
+  // 기둥: 도면의 기둥 단면(일람표 크기와 같은 사각형) 찾기 — 부호가 안 붙은 기둥도
+  let colN=0;if(segs&&S.set.cols!==false){const fr=sheetFloor(sh);const cl=S.lib.filter(l=>l.type==='기둥'&&+l.B&&(fr==null||floorScore(l.code,fr)>1||!/\(/.test(l.code)));const sizes=[...new Set(cl.map(l=>(+l.B)+'x'+(+l.H||+l.B)))].map(k=>k.split('x').map(Number));
+    const have=made.filter(x=>x.t==='기둥').map(x=>x.pts[0]);const walls=made.filter(x=>x.t==='벽체');const colLabs=H_.filter(h=>h.l.type==='기둥');
+    for(const f of findCols(segs,P,sizes,mmpx)){if(have.some(q=>Math.hypot(q[0]-f.c[0],q[1]-f.c[1])*mmpx<Math.max(f.B,f.H)*0.8))continue;
+      if(walls.some(w=>{const a=segInfo(w.pts);const t=((f.c[0]-w.pts[0][0])*a.ux+(f.c[1]-w.pts[0][1])*a.uy);const d=Math.abs((f.c[0]-w.pts[0][0])*-a.uy+(f.c[1]-w.pts[0][1])*a.ux)*mmpx;const T=+((libOf(w.code)||{}).T||200);return t>0&&t<a.L&&d<T/2}))continue;
+      let code=null,why='';let bd=1e9;for(const h of colLabs)for(const p of h.pts){const d=Math.hypot(p[0]-f.c[0],p[1]-f.c[1])*mmpx;const l=h.l;if(d<bd&&d<4000&&+l.B===f.B){bd=d;code=l.code}}
+      if(code)why=`도면의 ${f.B}×${f.H} 기둥 단면 · 가까운 부호 ${codeKey(code)}(${(bd/1000).toFixed(1)}m)`;else{const same=cl.filter(l=>+l.B===f.B&&(+l.H||+l.B)===f.H);const cnt=new Map();for(const l of same)cnt.set(codeKey(l.code),l.code);code=(same[0]||{}).code;why=`도면의 ${f.B}×${f.H} 기둥 단면 · 부호가 안 붙어 같은 크기 ${codeKey(code)}로 계산${cnt.size>1?` (같은 크기 ${cnt.size}종 — 확인 필요)`:''}`}
+      if(!code)continue;add({t:'기둥',pts:[f.c],code,h:H,unk:why.includes('확인')?1:0,why});colN++}}
+  // 보·벽·슬래브 겹침 정리
+  let wubN=0,splitN=0;const slabT=(()=>{const sm=made.find(x=>x.t==='슬래브');const l=sm&&libOf(sm.code);return l?+(l.T||0):0})();
+  const beams=made.filter(x=>x.t==='보');for(const b of beams){if(slabT)b.slabT=slabT}
+  if(beams.length){const lbOf=b=>libOf(b.code)||{};
+    // 1) 보와 겹치는 벽: 겹친 구간은 보 밑까지만 (높이 − 보 춤)
+    for(const w of made.filter(x=>x.t==='벽체'&&x.pts.length===2)){for(const b of beams){const ov=overlapSplit(w,b,mmpx);if(!ov)continue;const lb=lbOf(b);const dh=Math.max(0,(+lb.H||0)-slabT);if(!dh)continue;
+        const A=w.pts[0],Bp=w.pts[1];const at=t=>[A[0]+(Bp[0]-A[0])*t,A[1]+(Bp[1]-A[1])*t];const parts=[[0,ov[0]],[ov[0],ov[1]],[ov[1],1]];const base={...w};S.shapes=S.shapes.filter(x=>x!==w);const mi=made.indexOf(w);if(mi>=0)made.splice(mi,1);
+        parts.forEach(([t0,t1],k)=>{if((t1-t0)*Math.hypot(Bp[0]-A[0],Bp[1]-A[1])*mmpx<200)return;const nw={...base,id:undefined,pts:[at(t0),at(t1)]};if(k===1){nw.h=Math.max(0,(+base.h||H)-dh);nw.why=(base.why||'')+` · 위에 보 ${codeKey(b.code)}가 있어 높이 ${nw.h}mm (보 춤 ${lb.H}${slabT?' − 슬래브 '+slabT:''} 뺌)`}delete nw.id;add(nw)});splitN++;break}}
+    // 2) 벽 보(WG·WB) 밑에 벽 선이 따로 없으면 벽을 넣기
+    if(S.set.wub!==false){const wl=H_.filter(h=>h.l.type==='벽체');for(const b of beams){if(!/^W/.test(codeKey(b.code)))continue;const lb=lbOf(b);const dh=Math.max(0,(+lb.H||0)-slabT);
+      if(made.some(w=>w.t==='벽체'&&overlapSplit(w,b,mmpx)))continue;const m=[(b.pts[0][0]+b.pts[1][0])/2,(b.pts[0][1]+b.pts[1][1])/2];let best=null;
+      for(const h of wl)for(const p of h.pts){const d=Math.hypot(p[0]-m[0],p[1]-m[1])*mmpx;const okT=Math.abs((+h.l.T||0)-(+lb.B||0))<60;const sc=d*(okT?1:2.5);if(!best||sc<best.sc)best={sc,d,h}}
+      if(!best||best.d>8000)continue;add({t:'벽체',pts:b.pts.map(p=>[...p]),code:best.h.l.code,h:Math.max(0,H-dh),unk:1,why:`벽 보 ${codeKey(b.code)} 밑의 벽 · 높이 ${Math.max(0,H-dh)}mm (보 춤 ${lb.H}${slabT?' − 슬래브 '+slabT:''} 뺌) · 부호는 가까운 벽 ${codeKey(best.h.l.code)} — 확인 필요`});wubN++}}}
   // 슬래브 공제: 영역 안 벽체 면적 + X 표시 개구부(EV·샤프트)
   const slab=made.find(x=>x.t==='슬래브');if(slab){let wa=0;for(const x of S.shapes)if(x.sheetId===sh.id&&x.t==='벽체'){const l=libOf(x.code);const T=(+((l&&(l.T||l.B))||0))/1000;for(let i=1;i<x.pts.length;i++){const c=clipPoly([x.pts[i-1],x.pts[i]],P);if(c)wa+=Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])*mmpx/1000*T}}
     const op=segs?openings(segs,P,mmpx):[];const oa=op.reduce((a,o)=>a+o,0);slab.ded=Math.round((wa+oa)*100)/100;slab.dedNote=`벽체 ${fmt(wa)}㎡ + 개구부 ${op.length}곳 ${fmt(oa)}㎡`}
@@ -735,6 +768,8 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     <button class="btn sm" id="a3d" style="margin-top:8px">🧊 선택 영역 3D로 보기</button>
     ${dbe?`<p class="note" style="color:#047857"><b>미리 분석한 DB</b>로 계산했어요 (벽·기둥·보 ${dbN}개).</p>`:''}
     ${yOnly&&!dbe?`<p class="note">노란색 골조선만 읽었어요 (다른 색 선 ${yOnly}개는 무시).</p>`:''}
+    ${colN?`<p class="note">도면 단면으로 기둥 <b>${colN}개</b>를 찾았어요 (부호 없는 기둥 포함).</p>`:''}
+    ${splitN||wubN||beams.some(b=>b.slabT)?`<p class="note">겹침 정리: ${beams.some(b=>b.slabT)?`보는 슬래브 두께(${slabT}mm)를 뺀 춤으로 계산 · `:''}${splitN?`보 밑 벽 ${splitN}곳은 보 춤만큼 높이를 줄임 · `:''}${wubN?`벽 보(WG·WB) 밑 벽 ${wubN}곳 추가(점선)`:''}</p>`:''}
     ${LC?`<p class="note"><b>${LC.i}차 타설</b> (높이 ${LC.h/1000}m) 물량이에요.${skipTop?` 슬래브·보는 마지막 ${LC.n}차에 넣어서 이번엔 뺐어요.`:''}</p>`:''}
     ${offH?`<div style="margin-top:8px;padding:8px 10px;border:1px dashed #94a3b8;border-radius:10px"><p class="note" style="margin:0 0 6px">칠해진 벽이 아닌 선 <b>${offH}곳</b>은 벽이 아닌 것 같아서 뺐어요 (${esc([...new Set(offL.map(c=>codeKey(c.l.code)))].join(', '))}). 원하는 벽이 빠졌으면:</p><button class="btn sm" id="aOff">빠진 ${offH}곳도 벽으로 넣기</button></div>`:''}
     ${mism.length?`<div style="margin-top:8px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b>⚠ 도면 벽 두께가 일람표와 달라요</b> (점선으로 잡았어요)
@@ -746,8 +781,8 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     ${nolen.length?`<div style="margin-top:8px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b>⚠ 못 잡은 부재 — 하나씩 골라주세요</b><p class="note">부호는 찾았지만 도면 선에서 벽을 못 찾았어요.</p>
       ${[...new Set(nolen)].map(c=>`<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:6px 0"><b style="min-width:5.5em">${esc(codeKey(c))}</b><button class="btn sm" data-pick="${esc(c)}">벽 탭해서 잡기</button><button class="btn sm" data-len="${esc(c)}">길이 입력</button><button class="btn sm" data-skip="${esc(c)}">빼기</button></div>`).join('')}
       <p class="note">· 벽 탭해서 잡기: 그 벽을 한 번 탭하면 벽 선 두 줄을 찾아 길이를 재요<br>· 길이 입력: 벽 길이(m)를 직접 넣으면 부호 자리에 그 길이로 넣어요<br>· 빼기: 이번 집계에서 빼요</p></div>`:''}
-    ${(nolen.length||offH||mism.length||yOnly||dbe)?`<div style="margin-top:8px;padding:10px;border:1px solid #cbd5e1;border-radius:10px"><b>다른 방법으로 다시 계산하기</b>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" data-re="far">부호 찾는 거리 넓히기 (${(T0/1000).toFixed(1)}→${(Math.min(T0*2,6000)/1000).toFixed(1)}m)</button>${dbe||S.set.useDB===false?`<button class="btn sm" data-re="db">${S.set.useDB===false?'미리 분석한 DB 다시 쓰기':'DB 말고 도면 선에서 다시 읽기'}</button>`:''}<button class="btn sm" data-re="yellow">${S.set.yellow===false?'노란 골조선만 읽기 켜기':'노란 골조선만 읽기 끄기 (모든 색)'}</button><button class="btn sm" data-re="hatch">${S.set.hatch===false?'칠한 벽만 인정 다시 켜기':'칠한 벽 조건 끄기 (모든 두 줄 선 인정)'}</button></div>
+    ${(nolen.length||offH||mism.length||yOnly||dbe||beams.length||colN)?`<div style="margin-top:8px;padding:10px;border:1px solid #cbd5e1;border-radius:10px"><b>다른 방법으로 다시 계산하기</b>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" data-re="far">부호 찾는 거리 넓히기 (${(T0/1000).toFixed(1)}→${(Math.min(T0*2,6000)/1000).toFixed(1)}m)</button>${dbe||S.set.useDB===false?`<button class="btn sm" data-re="db">${S.set.useDB===false?'미리 분석한 DB 다시 쓰기':'DB 말고 도면 선에서 다시 읽기'}</button>`:''}<button class="btn sm" data-re="wub">${S.set.wub===false?'벽 보 밑 벽 넣기 켜기':'벽 보 밑 벽 넣지 않기'}</button><button class="btn sm" data-re="cols">${S.set.cols===false?'기둥 단면 찾기 켜기':'기둥 단면 찾기 끄기'}</button><button class="btn sm" data-re="yellow">${S.set.yellow===false?'노란 골조선만 읽기 켜기':'노란 골조선만 읽기 끄기 (모든 색)'}</button><button class="btn sm" data-re="hatch">${S.set.hatch===false?'칠한 벽만 인정 다시 켜기':'칠한 벽 조건 끄기 (모든 두 줄 선 인정)'}</button></div>
       <p class="note">지금 결과를 지우고 같은 영역을 그 방법으로 다시 계산해요. 바꾼 설정은 다음 계산에도 그대로 쓰여요.</p></div>`:''}`,
     b=>{const rm=new Set();RW.forEach(([c,r],i)=>{if(!b.querySelector('#ar'+i).checked)r.ids.forEach(id=>rm.add(id))});if(rm.size){S.shapes=S.shapes.filter(x=>!rm.has(x.id));save();renderAll();toast(`${rm.size}개를 뺐어요`)}},'확인');
   RW.forEach((_,i)=>$('#ar'+i).onchange=()=>{$('#atot').textContent=fmt(tot())});
@@ -763,8 +798,8 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   $$('#mB [data-len]').forEach(b=>b.onclick=()=>{const code=b.dataset.len;const h=H_.find(x=>x.l.code===code);const v=prompt(`${codeKey(code)} 벽 길이(m)를 넣어주세요`,'');const L=parseFloat(v);if(!(L>0))return;
     const p=h.pts[0],r=(h.rots||[])[0]||0;const dx=Math.cos(r),dy=-Math.sin(r);const half=L*1000/mmpx/2;const x={t:h.l.type,pts:[[p[0]-dx*half,p[1]-dy*half],[p[0]+dx*half,p[1]+dy*half]],code,h:h.l.type==='벽체'?H:0,unk:1,why:`직접 넣은 길이 ${L}m`};add(x);save();renderAll();
     b.parentElement.innerHTML=`<b style="min-width:5.5em">${esc(codeKey(code))}</b><span class="note">${L}m 넣음 · ${fmt(calc(x).vol)} m³ (점선)</span>`});
-  $$('#mB [data-re]').forEach(b=>b.onclick=()=>{const ids=new Set(made.map(x=>x.id));S.shapes=S.shapes.filter(x=>!ids.has(x.id));if(b.dataset.re==='far')S.set.tol=Math.min(T0*2,6000);else if(b.dataset.re==='db')S.set.useDB=S.set.useDB===false?true:false;else if(b.dataset.re==='yellow')S.set.yellow=S.set.yellow===false?true:false;else S.set.hatch=S.set.hatch===false?true:false;save();renderAll();$('#modal').classList.remove('on');
-    const ti=$('#tolIn');if(ti)ti.value=S.set.tol;toast(b.dataset.re==='db'?(S.set.useDB===false?'도면 선에서 다시 읽어요':'미리 분석한 DB로 다시 계산해요'):b.dataset.re==='yellow'?(S.set.yellow===false?'모든 색 선으로 다시 계산해요':'노란 골조선만 읽어서 다시 계산해요'):b.dataset.re==='far'?`부호 찾는 거리 ${(S.set.tol/1000).toFixed(1)}m로 다시 계산해요`:(S.set.hatch===false?'칠한 벽 조건을 끄고 다시 계산해요':'칠한 벽만 인정하고 다시 계산해요'));setTimeout(()=>autoTakeoff(P),80)});
+  $$('#mB [data-re]').forEach(b=>b.onclick=()=>{const ids=new Set(made.map(x=>x.id));S.shapes=S.shapes.filter(x=>!ids.has(x.id));if(b.dataset.re==='far')S.set.tol=Math.min(T0*2,6000);else if(b.dataset.re==='wub')S.set.wub=S.set.wub===false?true:false;else if(b.dataset.re==='cols')S.set.cols=S.set.cols===false?true:false;else if(b.dataset.re==='db')S.set.useDB=S.set.useDB===false?true:false;else if(b.dataset.re==='yellow')S.set.yellow=S.set.yellow===false?true:false;else S.set.hatch=S.set.hatch===false?true:false;save();renderAll();$('#modal').classList.remove('on');
+    const ti=$('#tolIn');if(ti)ti.value=S.set.tol;toast(b.dataset.re==='wub'||b.dataset.re==='cols'?'설정을 바꿔 다시 계산해요':b.dataset.re==='db'?(S.set.useDB===false?'도면 선에서 다시 읽어요':'미리 분석한 DB로 다시 계산해요'):b.dataset.re==='yellow'?(S.set.yellow===false?'모든 색 선으로 다시 계산해요':'노란 골조선만 읽어서 다시 계산해요'):b.dataset.re==='far'?`부호 찾는 거리 ${(S.set.tol/1000).toFixed(1)}m로 다시 계산해요`:(S.set.hatch===false?'칠한 벽 조건을 끄고 다시 계산해요':'칠한 벽만 인정하고 다시 계산해요'));setTimeout(()=>autoTakeoff(P),80)});
   $('#mC').textContent='되돌리기';$('#mC').onclick=()=>{const ids=new Set(made.map(x=>x.id));S.shapes=S.shapes.filter(x=>!ids.has(x.id));save();renderAll();$('#modal').classList.remove('on');toast('자동 계산을 되돌렸어요')}}
 /* ---------- 3D 보기 ---------- */
 function v3Build(list,area){const P=[];let top=0,slT=0;const L_=s=>libOf(s.code)||{};let K=1;
