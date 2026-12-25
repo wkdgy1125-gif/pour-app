@@ -112,7 +112,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.3.0';
+const APP_VER='3.3.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -775,14 +775,19 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
         if(!bc||bd>15000)continue;const pts=clipPoly(r.pts,P);if(!pts)continue;add({t:'보',pts,code:bc,h:0,unk:1,why:`부호가 안 붙은 보 · 폭 ${Math.round(r.w)}mm 두 줄 선 · 같은 폭의 가장 가까운 보 부호 ${codeKey(bc)}(${(bd/1000).toFixed(1)}m) — 확인 필요`});have.push({pts});beamGuess++}}}
   // 기둥: 도면의 기둥 단면(일람표 크기와 같은 사각형) 찾기 — 부호가 안 붙은 기둥도
   // 수벽: 같은 벽 줄에서 문·개구부로 끊긴 곳(0.6~3m) 위의 벽 — 개구부 높이 2200 기준
-  let suN=0;const OPEN_H=+(S.set.openH||2200);if(S.set.derived!==false&&S.set.suwall!==false){const ws=made.filter(x=>x.t==='벽체'&&x.pts.length===2);const done=new Set();
-    for(let i=0;i<ws.length;i++)for(let j=0;j<ws.length;j++){if(i===j)continue;const a=ws[i],b=ws[j];if(codeKey(a.code)!==codeKey(b.code))continue;const A=segInfo(a.pts),B=segInfo(b.pts);if(Math.abs(A.ux*B.uy-A.uy*B.ux)>0.03)continue;
-      const off=Math.abs((b.pts[0][0]-a.pts[0][0])*-A.uy+(b.pts[0][1]-a.pts[0][1])*A.ux)*mmpx;if(off>60)continue;const pr=p=>((p[0]-a.pts[0][0])*A.ux+(p[1]-a.pts[0][1])*A.uy);
-      const a1=Math.max(pr(a.pts[0]),pr(a.pts[1])),b0=Math.min(pr(b.pts[0]),pr(b.pts[1]));const gap=(b0-a1)*mmpx;if(gap<600||gap>3000)continue;
-      if(ws.some(c=>c!==a&&c!==b&&codeKey(c.code)===codeKey(a.code)&&(()=>{const t0=Math.min(pr(c.pts[0]),pr(c.pts[1])),t1=Math.max(pr(c.pts[0]),pr(c.pts[1]));return t1>a1+1&&t0<b0-1})()))continue;
-      const key=[a.id,b.id].join('|');if(done.has(key))continue;done.add(key);const P0=[a.pts[0][0]+A.ux*a1,a.pts[0][1]+A.uy*a1],P1=[a.pts[0][0]+A.ux*b0,a.pts[0][1]+A.uy*b0];
-      const z0=LC?LC.z0:0,hh=+a.h||H;const zs=Math.max(z0,OPEN_H);const hs=z0+hh-zs;if(hs<=50)continue;
-      add({t:'벽체',pts:[P0,P1],code:a.code,h:Math.round(hs),zb:Math.round(zs-z0),su:1,why:`수벽 — 문·개구부(폭 ${(gap/1000).toFixed(2)}m) 위의 벽 · 개구부 높이 ${OPEN_H}mm 기준 높이 ${Math.round(hs)}mm`});suN++}}
+  let suN=0;const OPEN_H=+(S.set.openH||2200);if(S.set.derived!==false&&S.set.suwall!==false){const ws=made.filter(x=>x.t==='벽체'&&x.pts.length===2);const seen=[];const Tof=x=>+((libOf(x.code)||{}).T||(libOf(x.code)||{}).B||200);
+    const z0=LC?LC.z0:0;
+    for(const a of ws){const A=segInfo(a.pts);for(const [E,sg] of [[a.pts[0],-1],[a.pts[1],1]]){const ux=A.ux*sg,uy=A.uy*sg;let best=null;
+        for(const b of ws){if(b===a)continue;const B=segInfo(b.pts);const cr=ux*B.uy-uy*B.ux;
+          if(Math.abs(cr)<0.03){// 같은 줄의 다음 벽 조각
+            const off=Math.abs((b.pts[0][0]-E[0])*-uy+(b.pts[0][1]-E[1])*ux)*mmpx;if(off>80)continue;const t0=Math.min(...b.pts.map(p=>(p[0]-E[0])*ux+(p[1]-E[1])*uy));const t1=Math.max(...b.pts.map(p=>(p[0]-E[0])*ux+(p[1]-E[1])*uy));if(t1<=0.5)continue;if(t0<=0.5){best={d:0};break}
+            const d=t0*mmpx;if(!best||d<best.d)best={d,end:[E[0]+ux*t0,E[1]+uy*t0],code:b.code}}
+          else if(Math.abs(cr)>0.85){// 직각으로 만나는 벽: 그 벽 면까지
+            const wx=b.pts[0][0]-E[0],wy=b.pts[0][1]-E[1];const t=(wx*B.uy-wy*B.ux)/(ux*B.uy-uy*B.ux);if(t<=0)continue;const q=[E[0]+ux*t,E[1]+uy*t];const sb=((q[0]-b.pts[0][0])*B.ux+(q[1]-b.pts[0][1])*B.uy);if(sb<-2||sb>B.L+2)continue;
+            const tf=t-(Tof(b)/2)/mmpx;const d=tf*mmpx;if(d<=50){best={d:0};break}if(!best||d<best.d)best={d,end:[E[0]+ux*tf,E[1]+uy*tf],code:null}}}
+        if(!best||!best.d||best.d<600||best.d>3000)continue;const mid=[(E[0]+best.end[0])/2,(E[1]+best.end[1])/2];if(seen.some(m=>Math.hypot(m[0]-mid[0],m[1]-mid[1])*mmpx<300))continue;seen.push(mid);
+        const hh=+a.h||H;const zs=Math.max(z0,OPEN_H);const hs=z0+hh-zs;if(hs<=50)continue;
+        add({t:'벽체',pts:[E.slice(),best.end],code:a.code,h:Math.round(hs),zb:Math.round(zs-z0),su:1,why:`수벽 — 문·개구부(폭 ${(best.d/1000).toFixed(2)}m) 위의 벽 · 개구부 높이 ${OPEN_H}mm 기준 높이 ${Math.round(hs)}mm${z0>=OPEN_H?' (이 차수는 개구부보다 위라 벽 전체)':''}`});suN++}}}
   let colN=0;if(segs&&!dbe&&S.set.cols!==false){const fr=sheetFloor(sh);const cl=S.lib.filter(l=>l.type==='기둥'&&+l.B&&(fr==null||floorScore(l.code,fr)>1||!/\(/.test(l.code)));const sizes=[...new Set(cl.map(l=>(+l.B)+'x'+(+l.H||+l.B)))].map(k=>k.split('x').map(Number));
     const have=made.filter(x=>x.t==='기둥').map(x=>x.pts[0]);const walls=made.filter(x=>x.t==='벽체');const colLabs=H_.filter(h=>h.l.type==='기둥');
     for(const f of findCols(segs,P,sizes,mmpx)){if(have.some(q=>Math.hypot(q[0]-f.c[0],q[1]-f.c[1])*mmpx<Math.max(f.B,f.H)*0.8))continue;
