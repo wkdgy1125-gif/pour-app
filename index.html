@@ -112,7 +112,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.4.0';
+const APP_VER='3.4.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1084,12 +1084,14 @@ function renderSum(){const R=summary();const tot=R.reduce((a,r)=>a+r.vol,0);cons
    <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
    ${boqTable()}
    ${liftTable()}
-   ${(()=>{const u=S.shapes.filter(x=>x.unk);return u.length?`<p style="margin-top:10px;color:#b45309"><b>⚠ 자동 인식 못 함 ${u.length}개</b> — 근처에서 부호를 못 찾아 아래 칸 부호로 계산했어요 (${esc([...new Set(u.map(x=>x.code))].join(', '))}). 도면에서 점선으로 보여요. [이동]으로 눌러 부호를 확인하세요.</p>`:''})()}
+   ${(()=>{const u=S.shapes.filter(x=>x.unk);if(!u.length)return '';const g={};const rs=w=>/두께|폭/.test(w)?'도면 두께·폭이 일람표와 다름':/부호가 안 붙은 보/.test(w)?'부호 없는 보 (폭으로 추정)':/기둥 단면/.test(w)?'부호 없는 기둥 (크기로 추정)':/밑의 벽/.test(w)?'보 밑 벽 (부호 추정)':/다시 찾아/.test(w)?'부호 옆 재탐색으로 잡음':'기타';
+     for(const x of u){const k=rs(x.why||'');g[k]=(g[k]||0)+1}
+     return `<div style="margin-top:10px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b style="color:#b45309">⚠ 확인 필요 ${u.length}개 (점선)</b><p class="note" style="margin:4px 0">못 잡은 게 아니라 <b>계산에는 이미 들어가 있어요.</b> 앱이 추정해서 넣은 거라 맞는지만 봐주세요.</p><p class="note" style="margin:4px 0">${Object.entries(g).map(([k,v])=>`${esc(k)} ${v}개`).join(' · ')}</p><button class="btn sm" id="sQ2">하나씩 확인하기</button></div>`})()}
    <p class="note" style="margin-top:12px">⚠ 표시는 두께·크기·높이·축척이 없어 0으로 계산된 항목이에요. 도면에서 [이동]으로 눌러 고칠 수 있어요.</p>
    <button class="btn sm" id="sum3d" style="margin-top:10px">🧊 지금 도면 물량 3D로 보기</button><br>
    <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button> <button class="btn sm dan" id="allDoc" style="margin-top:6px">불러온 도면 전체 삭제</button><p class="note">앱 버전 ${APP_VER}</p>`;
   $('#allDoc').onclick=()=>{$('#shSum').classList.remove('on');if(!S.sheets.length){toast('불러온 도면이 없어요');return}$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};
-  $('#sQ').onclick=openQ;$('#sP').onclick=priceSetup;$('#sC').onclick=()=>{$('#shSum').classList.remove('on');openCmp()};
+  $('#sQ').onclick=openQ;if($('#sQ2'))$('#sQ2').onclick=openQ;$('#sP').onclick=priceSetup;$('#sC').onclick=()=>{$('#shSum').classList.remove('on');openCmp()};
   $('#sum3d').onclick=()=>{const sh=curSheet();const L=S.shapes.filter(x=>sh&&x.sheetId===sh.id);if(!L.length){toast('지금 도면에 그린 물량이 없어요');return}$('#shSum').classList.remove('on');view3D(L,null,sh.name||'도면')};
   $('#allClr').onclick=()=>modal('전체 지우기',`<p>그린 물량 ${S.shapes.length}개를 모두 지울까요? 도면과 일람표는 남아요.</p>`,()=>{S.shapes=[];save();renderAll();renderSum()},'지우기')}
 $('#bSum').onclick=()=>{finish();renderSum();sheetOpen('#shSum')};
