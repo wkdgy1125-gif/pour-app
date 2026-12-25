@@ -112,7 +112,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.0.0';
+const APP_VER='3.0.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -704,10 +704,10 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const made=[];const LC=curLift();let skipTop=0;const add=s=>{if(LC&&!LC.last&&(s.t==='슬래브'||s.t==='보')){skipTop++;return}s.id=uid();s.sheetId=sh.id;s.auto=1;liftTag(s);S.shapes.push(s);made.push(s)};
   // 슬래브: 가장 많이 보이는 부호 하나로 영역 면적 × 두께
   const sl=H_.filter(h=>h.l.type==='슬래브').sort((a,b)=>b.pts.length-a.pts.length);if(sl.length)add({t:'슬래브',pts:P.map(p=>[...p]),code:sl[0].l.code,h:0,why:`찍은 영역 면적 · 영역 안에 가장 많이 적힌 슬래브 부호 ${codeKey(sl[0].l.code)}(${sl[0].pts.length}곳)`});
-  let segs=null,hatch=[],yOnly=0;try{const z=await zoneSegs({sheetId:sh.id,pts:P});if(z){hatch=z.hatch||[];segs=z.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],P));const sl=g=>g.reduce((a,[p,q])=>a+Math.hypot(q[0]-p[0],q[1]-p[1]),0);const ys=segs.filter(c=>c.y);
-    if(S.set.yellow!==false&&ys.length>=4&&sl(ys)>=sl(segs)*0.15){yOnly=segs.length-ys.length;segs=ys}}}catch(e){logErr('segs',e)}
+  let segs=null,segsAll=null,hatch=[],yOnly=0;try{const z=await zoneSegs({sheetId:sh.id,pts:P});if(z){hatch=z.hatch||[];segs=z.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],P));const sl=g=>g.reduce((a,[p,q])=>a+Math.hypot(q[0]-p[0],q[1]-p[1]),0);const ys=segs.filter(c=>c.y);
+    segsAll=segs;if(S.set.yellow!==false&&ys.length>=4&&sl(ys)>=sl(segs)*0.15){yOnly=segs.length-ys.length;segs=ys}}}catch(e){logErr('segs',e)}
   // 벽이 검게 칠해진 도면이면: 칠해진 곳 위의 선만 벽으로 인정
-  const inH=pts=>{if(!hatch.length)return false;let n=0;for(const t of [0.25,0.5,0.75]){const q=[pts[0][0]+(pts[1][0]-pts[0][0])*t,pts[0][1]+(pts[1][1]-pts[0][1])*t];if(hatch.some(r=>inPoly(q,r)))n++}return n>=2};let offH=0,hm=false;const offL=[];
+  const inH=pts=>{if(!hatch.length)return false;let n=0;for(const t of [0.25,0.5,0.75]){const q=[pts[0][0]+(pts[1][0]-pts[0][0])*t,pts[0][1]+(pts[1][1]-pts[0][1])*t];if(hatch.some(r=>inPoly(q,r)))n++}return n>=2};let offH=0,hm=false,all2=0;const offL=[];
   // 미리 분석한 DB가 있으면 그걸로 (도면 선 다시 안 읽음)
   const dbe=await dbFor(sh);let dbN=0;
   if(dbe){const c=CADT[sh.id];const toPx=q=>[(q[0]-c.x0)*c.k,(c.y1-q[1])*c.k];
@@ -721,14 +721,19 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const lh=H_.filter(h=>h.l.type==='벽체'||h.l.type==='보');let nolen=[],mism=[];const T0=+(S.set&&S.set.tol)||1800;const near=T0/mmpx;
   if(dbe){const got=new Set(made.map(x=>codeKey(x.code)));nolen=lh.map(h=>h.l.code).filter(c=>!got.has(codeKey(c)))}
   else if(lh.length){if(!segs)nolen=lh.map(h=>h.l.code);else{const ws=new Map();for(const h of lh){const w=h.l.type==='벽체'?(+h.l.T||+h.l.B):(+h.l.B);if(!w)continue;(ws.get(w)||ws.set(w,[]).get(w)).push(h)}
-      const res=pairLines(segs,mmpx,[...ws.entries()].map(([w,hs])=>({w,ls:hs.map(x=>x.l),hs})));const got=new Set();const cand=[];
+      const tgs=[...ws.entries()].map(([w,hs])=>({w,ls:hs.map(x=>x.l),hs}));
+      // 1차: 노란 골조선(벽만) → 2차: 못 찾은 부호·보는 모든 색 선으로
+      const tW=tgs.map(t=>({...t,hs:t.hs.filter(h=>h.l.type==='벽체')})).filter(t=>t.hs.length);let res=yOnly?pairLines(segs,mmpx,tW):pairLines(segsAll||segs,mmpx,tgs);
+      if(yOnly&&segsAll){const found=new Set();for(const r of res){let bd=1e9,bh=null;for(const h of r.tg.hs)for(let i=0;i<h.pts.length;i++){const d=labD(h,i,r.pts[0],r.pts[1]);if(d<bd){bd=d;bh=h}}if(bh&&bd<=near)found.add(bh.l.code)}
+        const t2=tgs.map(t=>({...t,hs:t.hs.filter(h=>h.l.type==='보'||!found.has(h.l.code))})).filter(t=>t.hs.length);if(t2.length){const r2=pairLines(segsAll,mmpx,t2);all2=r2.length;res=res.concat(r2)}}
+      const got=new Set();const cand=[];
       for(const r of res){let best=null;for(const h of r.tg.hs)for(let i=0;i<h.pts.length;i++){const d=labD(h,i,r.pts[0],r.pts[1]);if(!best||d<best.d)best={d,h}}
         if(!best||best.d>near)continue;cand.push({l:best.h.l,pts:r.pts,w:r.w,ld:best.d*mmpx})}
       hm=S.set.hatch!==false&&hatch.length&&cand.filter(c=>inH(c.pts)).length>=Math.max(1,cand.length*0.4);
       if(hm){for(let i=cand.length-1;i>=0;i--)if(!inH(cand[i].pts))offL.push(...cand.splice(i,1));offH=offL.length}
       for(const c of mergeLines(cand,mmpx)){const pts=clipPoly(c.pts,P);if(!pts)continue;if(Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])*mmpx<300)continue;got.add(c.l.code);add({t:c.l.type,pts,code:c.l.code,h:c.l.type==='벽체'?H:0,why:`${yOnly?'노란 골조선':'도면 선'} 두 줄(간격 ${Math.round(c.w)}mm = 일람표 ${c.l.type==='벽체'?(c.l.T||c.l.B):c.l.B}mm)의 중심선 · 부호 글자에서 ${((c.ld||0)/1000).toFixed(1)}m · 찍은 영역 경계까지`})}
       // 두께가 맞는 선이 없으면: 부호 옆의 가장 가까운 평행선 쌍(두께 무관)으로 잡고 점선 표시
-      for(const h of lh){if(got.has(h.l.code)||h.l.type!=='벽체')continue;const r=pairLines(segs,mmpx,[{w:0,ls:[h.l],hs:[h]}],{any:true,minLen:400});let best=null;const near_=[];
+      for(const h of lh){if(got.has(h.l.code)||h.l.type!=='벽체')continue;const r=pairLines(segsAll||segs,mmpx,[{w:0,ls:[h.l],hs:[h]}],{any:true,minLen:400});let best=null;const near_=[];
         for(const q of r){if(hm&&!inH(q.pts))continue;let dm=1e9;for(let i=0;i<h.pts.length;i++){const d=labD(h,i,q.pts[0],q.pts[1]);if(d<dm)dm=d}if(dm<=near){near_.push(q);if(!best||dm<best.d)best={d:dm,q}}}
         if(best){const W=best.q.w;const same=mergeLines(near_.filter(q=>Math.abs(q.w-W)<=Math.max(15,W*0.06)).map(q=>({l:h.l,pts:q.pts,w:q.w})),mmpx);let k=0;
           for(const c of same){const pts=clipPoly(c.pts,P);if(!pts||Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1])*mmpx<300)continue;k++;add({t:h.l.type,pts,code:h.l.code,h:H,unk:1,why:`일람표 두께(${h.l.T||h.l.B}mm)와 맞는 선이 없어 부호 옆 두 줄 선(간격 ${Math.round(W)}mm)으로 잡음 — 확인 필요`})}
@@ -767,7 +772,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     ${slab&&slab.ded?`<p class="note" style="margin-top:8px">슬래브 면적에서 <b>${fmt(slab.ded)}㎡</b>를 뺐어요 (${esc(slab.dedNote)}).</p>`:''}
     <button class="btn sm" id="a3d" style="margin-top:8px">🧊 선택 영역 3D로 보기</button>
     ${dbe?`<p class="note" style="color:#047857"><b>미리 분석한 DB</b>로 계산했어요 (벽·기둥·보 ${dbN}개).</p>`:''}
-    ${yOnly&&!dbe?`<p class="note">노란색 골조선만 읽었어요 (다른 색 선 ${yOnly}개는 무시).</p>`:''}
+    ${yOnly&&!dbe?`<p class="note">벽은 노란색 골조선을 먼저 읽고, 거기서 못 찾은 벽과 보는 다른 색 선에서도 찾았어요.</p>`:''}
     ${colN?`<p class="note">도면 단면으로 기둥 <b>${colN}개</b>를 찾았어요 (부호 없는 기둥 포함).</p>`:''}
     ${splitN||wubN||beams.some(b=>b.slabT)?`<p class="note">겹침 정리: ${beams.some(b=>b.slabT)?`보는 슬래브 두께(${slabT}mm)를 뺀 춤으로 계산 · `:''}${splitN?`보 밑 벽 ${splitN}곳은 보 춤만큼 높이를 줄임 · `:''}${wubN?`벽 보(WG·WB) 밑 벽 ${wubN}곳 추가(점선)`:''}</p>`:''}
     ${LC?`<p class="note"><b>${LC.i}차 타설</b> (높이 ${LC.h/1000}m) 물량이에요.${skipTop?` 슬래브·보는 마지막 ${LC.n}차에 넣어서 이번엔 뺐어요.`:''}</p>`:''}
