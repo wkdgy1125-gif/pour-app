@@ -112,7 +112,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.5.0';
+const APP_VER='3.5.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -717,7 +717,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const need=H_.some(h=>h.l.type==='벽체'||h.l.type==='기둥');
   if(need&&!H){modal('높이를 알려주세요',`<p>영역 안에 벽체·기둥이 있어요. 타설 높이(mm)를 넣어주세요.</p><div class="field"><input id="aH" type="number" inputmode="numeric" placeholder="예: 3000"></div>`,b=>{const v=+b.querySelector('#aH').value;if(!v)return false;S.cur.h['자동']=v;save();renderOpts();setTimeout(()=>autoTakeoff(P),50)});return}
   busy('영역 안 부재 계산 중…');await new Promise(r=>setTimeout(r,30));
-  const made=[];const LC=curLift();let skipTop=0;const add=s=>{if(LC&&!LC.last&&(s.t==='슬래브'||s.t==='보')){skipTop++;return}s.id=uid();s.sheetId=sh.id;s.auto=1;liftTag(s);S.shapes.push(s);made.push(s)};
+  const made=[];const LC=curLift();let skipTop=0,skipB=0;const bHere=LC&&(S.set.beamLift||{})[liftKey(sh)]===LC.i;const bOther=LC&&LC.last&&(S.set.beamLift||{})[liftKey(sh)]&&(S.set.beamLift||{})[liftKey(sh)]!==LC.i;const add=s=>{if(LC&&((!LC.last&&(s.t==='슬래브'||(s.t==='보'&&!bHere)))||(bOther&&s.t==='보'))){skipTop++;if(s.t==='보')skipB++;return}s.id=uid();s.sheetId=sh.id;s.auto=1;liftTag(s);S.shapes.push(s);made.push(s)};
   // 슬래브: 가장 많이 보이는 부호 하나로 영역 면적 × 두께
   const sl=H_.filter(h=>h.l.type==='슬래브').sort((a,b)=>b.pts.length-a.pts.length);if(sl.length)add({t:'슬래브',pts:P.map(p=>[...p]),code:sl[0].l.code,h:0,why:`찍은 영역 면적 · 영역 안에 가장 많이 적힌 슬래브 부호 ${codeKey(sl[0].l.code)}(${sl[0].pts.length}곳)`});
   let segs=null,segsAll=null,hatch=[],yOnly=0;try{const z=await zoneSegs({sheetId:sh.id,pts:P});if(z){hatch=z.hatch||[];segs=z.filter(([a,b])=>inPoly([(a[0]+b[0])/2,(a[1]+b[1])/2],P));const sl=g=>g.reduce((a,[p,q])=>a+Math.hypot(q[0]-p[0],q[1]-p[1]),0);const ys=segs.filter(c=>c.y);
@@ -818,12 +818,13 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     const done=new Set();
     for(const h of H_.filter(h=>h.l.type==='보'&&+h.l.B&&+h.l.H)){h.pts.forEach((L,li)=>{if(!inPoly(L,P))return;const r=(h.rots||[])[li]||0;const dir=[Math.cos(r),-Math.sin(r)];
         let best=null;for(let ci=0;ci<ch.length;ci++){const c=ch[ci];if(Math.abs(c.u[0]*dir[1]-c.u[1]*dir[0])>0.5)continue;const d=Math.abs(L[0]*c.n[0]+L[1]*c.n[1]-c.off)*mmpx;if(d>1500)continue;const tl=L[0]*c.u[0]+L[1]*c.u[1];if(tl<c.t0-mmT(1000)||tl>c.t1+mmT(1000))continue;if(!best||d<best.d)best={d,ci,tl}}
-        let c,tl,pseudo=false;
+        let c,tl,pseudo=false,pmis=0;
         if(best){c=ch[best.ci];tl=Math.min(Math.max(best.tl,c.t0),c.t1)}
         else{// 밑에 벽이 없는 보: 보 폭의 두 줄 선을 찾아 그 줄을 씀
           const SA2=segsAll||segs;if(!SA2)return;const R3=mmT(3000);const loc=SA2.filter(([a,b])=>Math.min(a[0],b[0])<L[0]+R3&&Math.max(a[0],b[0])>L[0]-R3&&Math.min(a[1],b[1])<L[1]+R3&&Math.max(a[1],b[1])>L[1]-R3);
           const W=+h.l.B;let rr=pairLines(loc,mmpx,[{w:W,ls:[h.l],hs:[]}],{minLen:300});let pb=null;for(const q of rr){const Q=segInfo(q.pts);if(Math.abs(Q.ux*dir[1]-Q.uy*dir[0])>0.5)continue;const d=segD(L,q.pts[0],q.pts[1])*mmpx;if(d<=1500&&(!pb||d<pb.d))pb={d,q}}
-          if(!pb)return;const Q=segInfo(pb.q.pts);let u=[Q.ux,Q.uy];if(u[0]<-1e-9||(Math.abs(u[0])<1e-9&&u[1]<0))u=[-u[0],-u[1]];const n=[-u[1],u[0]];const off=pb.q.pts[0][0]*n[0]+pb.q.pts[0][1]*n[1];const tt=pb.q.pts.map(p=>p[0]*u[0]+p[1]*u[1]);
+          if(!pb){rr=pairLines(loc,mmpx,[{w:0,ls:[h.l],hs:[]}],{any:true,minLen:300}).filter(q=>q.w>=W*0.4&&q.w<=W*1.6);for(const q of rr){const Q=segInfo(q.pts);if(Math.abs(Q.ux*dir[1]-Q.uy*dir[0])>0.5)continue;const d=segD(L,q.pts[0],q.pts[1])*mmpx;if(d<=1500&&(!pb||d<pb.d))pb={d,q,mis:1}}}
+          if(!pb)return;pmis=pb.mis?Math.round(pb.q.w):0;const Q=segInfo(pb.q.pts);let u=[Q.ux,Q.uy];if(u[0]<-1e-9||(Math.abs(u[0])<1e-9&&u[1]<0))u=[-u[0],-u[1]];const n=[-u[1],u[0]];const off=pb.q.pts[0][0]*n[0]+pb.q.pts[0][1]*n[1];const tt=pb.q.pts.map(p=>p[0]*u[0]+p[1]*u[1]);
           c={u,n,off,t0:Math.min(...tt),t1:Math.max(...tt)};tl=L[0]*u[0]+L[1]*u[1];pseudo=true}
         const side=Math.sign(L[0]*c.n[0]+L[1]*c.n[1]-c.off)||1;let lo=pseudo?-1e9:c.t0,hi=pseudo?1e9:c.t1;let lo2=lo,hi2=hi;
         for(const d of ch){if(d===c)continue;const X=isect(c,d);if(!X)continue;const tc=X[0]*c.u[0]+X[1]*c.u[1],sd=X[0]*d.u[0]+X[1]*d.u[1];if(pseudo?Math.abs(tc-tl)>mmT(12000):(tc<c.t0-mmT(300)||tc>c.t1+mmT(300)))continue;if(sd<d.t0-mmT(150)||sd>d.t1+mmT(150))continue;
@@ -836,7 +837,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
         // 같은 자리에 두 줄 선으로 잡힌 보는 이걸로 바꿈
         for(const x of made.filter(x=>x.t==='보'&&x.pts.length===2&&!x.chain)){const X=segInfo(x.pts);if(Math.abs(X.ux*c.u[1]-X.uy*c.u[0])>0.06)continue;const mo=((x.pts[0][0]+x.pts[1][0])/2*c.n[0]+(x.pts[0][1]+x.pts[1][1])/2*c.n[1]-c.off)*mmpx;if(Math.abs(mo)>Math.max(+h.l.B,400))continue;
           const t0=Math.min(...x.pts.map(p=>p[0]*c.u[0]+p[1]*c.u[1])),t1=Math.max(...x.pts.map(p=>p[0]*c.u[0]+p[1]*c.u[1]));const ov=Math.min(t1,hi)-Math.max(t0,lo);if(ov>(t1-t0)*0.5){S.shapes=S.shapes.filter(y=>y!==x);made.splice(made.indexOf(x),1)}}
-        add({t:'보',pts,code:h.l.code,h:0,chain:1,why:`보 부호 ${codeKey(h.l.code)} 글자 옆 ${pseudo?'보 선(밑에 벽 없음)':'벽 줄 위'} · 그 칸을 막는 벽 중심선 사이 ${(((hi-lo)*mmpx)/1000).toFixed(2)}m`});chainB++})}}
+        add({t:'보',pts,code:h.l.code,h:0,chain:1,unk:pmis?1:0,why:(pmis?`도면 폭 ${pmis}mm / 일람표 ${h.l.B}mm — 확인 필요 · `:'')+`보 부호 ${codeKey(h.l.code)} 글자 옆 ${pseudo?'보 선(밑에 벽 없음)':'벽 줄 위'} · 그 칸을 막는 벽 중심선 사이 ${(((hi-lo)*mmpx)/1000).toFixed(2)}m`});chainB++})}}
   // 보·벽·슬래브 겹침 정리
   let wubN=0,splitN=0;const slabT=(()=>{const sm=made.find(x=>x.t==='슬래브');const l=sm&&libOf(sm.code);return l?+(l.T||0):0})();
   const beams=made.filter(x=>x.t==='보');for(const b of beams){if(slabT)b.slabT=slabT}
@@ -869,7 +870,8 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     ${autoFix||beamGuess?`<p class="note">자동 보완: 부호 옆을 다시 찾아 <b>${autoFix}곳</b>을 더 잡았고, 부호 없는 보 <b>${beamGuess}곳</b>을 폭으로 찾아 넣었어요 (점선 = 확인 필요).</p>`:''}
     ${colN?`<p class="note">도면 단면으로 기둥 <b>${colN}개</b>를 찾았어요 (부호 없는 기둥 포함).</p>`:''}
     ${splitN||wubN||beams.some(b=>b.slabT)?`<p class="note">겹침 정리: ${beams.some(b=>b.slabT)?`보는 슬래브 두께(${slabT}mm)를 뺀 춤으로 계산 · `:''}${splitN?`보 밑 벽 ${splitN}곳은 보 춤만큼 높이를 줄임 · `:''}${wubN?`벽 보(WG·WB) 밑 벽 ${wubN}곳 추가(점선)`:''}</p>`:''}
-    ${LC?`<p class="note"><b>${LC.i}차 타설</b> (높이 ${LC.h/1000}m) 물량이에요.${skipTop?` 슬래브·보는 마지막 ${LC.n}차에 넣어서 이번엔 뺐어요.`:''}</p>`:''}
+    ${LC?`<div style="margin-top:8px;padding:10px;border:1px solid #2563eb;border-radius:10px"><b>${LC.i}차 타설</b> (높이 ${LC.h/1000}m) 물량이에요.${skipTop?`<br><b style="color:#b45309">${bOther?`보는 ${(S.set.beamLift||{})[liftKey(sh)]}차에 넣도록 정해서 이번 ${LC.i}차에는 넣지 않았어요`:`${[skipB?'보':'',skipTop>skipB?'슬래브':''].filter(Boolean).join('·')}는 마지막 ${LC.n}차에 들어가서 이번 ${LC.i}차에는 넣지 않았어요`}${skipB?` (보 ${skipB}곳)`:''}.</b>`:''}${bHere?'<br>보를 이 차수에 넣도록 설정돼 있어요.':''}
+      ${!LC.last?`<div style="margin-top:6px"><button class="btn sm" id="bLift">${bHere?`보는 마지막 ${LC.n}차로 되돌리기`:`보를 이 ${LC.i}차에 넣기`}</button></div><p class="note" style="margin:4px 0 0">이 층에서 보를 어느 차수에 칠지 정해요. 슬래브는 항상 마지막 차수예요.</p>`:''}</div>`:''}
     ${offH?`<div style="margin-top:8px;padding:8px 10px;border:1px dashed #94a3b8;border-radius:10px"><p class="note" style="margin:0 0 6px">칠해진 벽이 아닌 선 <b>${offH}곳</b>은 벽이 아닌 것 같아서 뺐어요 (${esc([...new Set(offL.map(c=>codeKey(c.l.code)))].join(', '))}). 원하는 벽이 빠졌으면:</p><button class="btn sm" id="aOff">빠진 ${offH}곳도 벽으로 넣기</button></div>`:''}
     ${mism.length?`<div style="margin-top:8px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b>⚠ 도면 벽 두께가 일람표와 달라요</b> (점선으로 잡았어요)
       ${mism.map((m,i)=>`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0"><b style="min-width:5.5em">${esc(codeKey(m.code))}</b><span class="note">도면 ${m.w}mm / 일람표 ${m.lt}mm</span><button class="btn sm" data-mfix="${i}">일람표를 ${m.w}mm로 고치기</button><button class="btn sm" data-mok="${i}">일람표가 맞음</button></div>`).join('')}
@@ -897,6 +899,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   $$('#mB [data-mfix]').forEach(b=>b.onclick=()=>{const m=mism[+b.dataset.mfix];const l=libOf(m.code);if(l){if(l.T)l.T=m.w;else l.B=m.w}save();renderLib&&renderLib();toast(`${codeKey(m.code)} 두께를 ${m.w}mm로 고쳤어요`);rerun()});
   $$('#mB [data-mok]').forEach(b=>b.onclick=()=>{const m=mism[+b.dataset.mok];for(const x of made)if(x.code===m.code){x.unk=0;x.why=(x.why||'')+' · 두께는 일람표 값 사용'}save();renderAll();b.parentElement.style.opacity=.4;b.parentElement.querySelectorAll('button').forEach(x=>x.disabled=true)});
   $$('#mB [data-miss]').forEach(b=>b.onclick=()=>{const m=miss[+b.dataset.miss];$('#modal').classList.remove('on');const W=cv.clientWidth,Hh=cv.clientHeight;view.z=Math.max(view.z,Math.min(8,W/(8000/mmpx)));view.x=W/2-m.p[0]*view.z;view.y=Hh/2-m.p[1]*view.z;MISSP=m.p;draw();startPick(m.code)});
+  if($('#bLift'))$('#bLift').onclick=()=>{S.set.beamLift=S.set.beamLift||{};const k=liftKey(sh);if(bHere)delete S.set.beamLift[k];else S.set.beamLift[k]=LC.i;save();toast(bHere?'보는 마지막 차수로 되돌렸어요':`이 층 보는 ${LC.i}차에 넣어요`);rerun()};
   $$('#mB [data-skip]').forEach(b=>b.onclick=()=>{b.parentElement.style.opacity=.35;b.parentElement.querySelectorAll('button').forEach(x=>x.disabled=true)});
   $$('#mB [data-len]').forEach(b=>b.onclick=()=>{const code=b.dataset.len;const h=H_.find(x=>x.l.code===code);const v=prompt(`${codeKey(code)} 벽 길이(m)를 넣어주세요`,'');const L=parseFloat(v);if(!(L>0))return;
     const p=h.pts[0],r=(h.rots||[])[0]||0;const dx=Math.cos(r),dy=-Math.sin(r);const half=L*1000/mmpx/2;const x={t:h.l.type,pts:[[p[0]-dx*half,p[1]-dy*half],[p[0]+dx*half,p[1]+dy*half]],code,h:h.l.type==='벽체'?H:0,unk:1,why:`직접 넣은 길이 ${L}m`};add(x);save();renderAll();
