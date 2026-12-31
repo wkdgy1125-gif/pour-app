@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>타설물량</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#fbfaf7">
+<meta name="theme-color" content="#1e3a5f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="타설집계">
@@ -73,6 +73,34 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 #pop{position:absolute;z-index:3;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:10px;width:250px;display:none;font-size:14px}
 #pop .r{display:flex;gap:6px;align-items:center;margin-top:6px}#pop select,#pop input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:14px}
 #lift{max-width:8.5em;flex:0 0 auto}
+/* ===== 블루프린트 테마 ===== */
+:root{--bg:#f1f5f9;--ink:#0f172a;--mut:#64748b;--line:#cbd5e1;--acc:#1e40af;--card:#fff;--navy:#1e3a5f;--chip:#dbeafe;--chipt:#1e40af}
+html,body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+header{background:var(--navy);border-bottom:none;padding:9px 12px}
+header h1{color:#fff;font-weight:600;letter-spacing:-.2px}header h1 b{color:#93c5fd}
+header .btn{background:transparent;color:#dbeafe;border:1px solid #4b6b93}
+header .btn.pri{background:#fff;color:var(--navy);border-color:#fff;font-weight:600}
+.btn{border-radius:8px;border-color:var(--line);color:var(--ink);font-weight:500}
+.btn.pri{background:var(--navy);border-color:var(--navy)}.btn.acc{background:var(--acc);border-color:var(--acc)}
+.btn.dan{color:#b91c1c;border-color:#fecaca}
+#stage{background:#e2e8f0}
+#pager .btn,#pager .nm{background:#fff;border-color:var(--line);box-shadow:0 1px 2px rgba(15,23,42,.06)}
+#pager .nm{color:var(--navy);font-weight:500}
+footer{background:#fff;border-top:1px solid var(--line)}
+.types{gap:6px}
+.types button{border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:600;color:var(--ink)}
+.types [data-t="이동"].on{background:var(--navy);border-color:var(--navy)}
+.opts select,.opts input,.field input,.field select{border-radius:8px;border-color:var(--line);background:#fff}
+.sum{color:var(--mut)}.sum b{color:var(--navy);font-size:17px}
+.sheet .box{background:var(--bg);border-radius:14px 14px 0 0}
+.sheet .hd{background:#fff;border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}
+.sheet .hd h2{color:var(--navy)}
+table{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;border-collapse:separate;border-spacing:0}
+th{background:var(--chip);color:var(--chipt);font-weight:600}
+th,td{border-bottom:1px solid #e2e8f0}
+tr.tot td{background:#f8fafc;color:var(--navy);font-weight:600}
+.note{color:var(--mut)}
+details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
 </style>
 </head>
 <body>
@@ -112,7 +140,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.11.0';
+const APP_VER='3.12.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
