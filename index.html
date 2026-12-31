@@ -140,7 +140,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.12.5';
+const APP_VER='3.12.6';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1266,17 +1266,24 @@ function basisRows(list){const g=new Map();const nm=(r)=>{const cs=[...r.codes];
     const note=[cl,r.len?`L=${fmt(r.len)}m`:'',r.t==='벽체'&&r.F<0?'H 2.2':'',r.t==='계단'?'환산두께':''].filter(Boolean).join(' · ');
     out.push({name,C:r.C,E:r.E,F:r.F,vol:r.vol,note,t:r.t})}
   return out}
+const WXC=c=>c==null?'':c===0?'맑음':c===1?'대체로 맑음':c===2?'구름많음':c===3?'흐림':c<=48?'안개':c<=57?'이슬비':c<=67?'비':c<=77?'눈':c<=82?'소나기':c<=86?'눈':'뇌우';
+async function wxFor(date){const lat=+(S.form&&S.form.lat)||37.56833,lon=+(S.form&&S.form.lon)||126.84139;const q=`latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FSeoul&start_date=${date}&end_date=${date}`;
+  for(const m of ['&models=kma_seamless','']){try{const r=await fetch('https://api.open-meteo.com/v1/forecast?'+q+m);if(!r.ok)continue;const j=await r.json();const d=j.daily||{};const lo=d.temperature_2m_min&&d.temperature_2m_min[0],hi=d.temperature_2m_max&&d.temperature_2m_max[0];if(lo==null||hi==null)continue;
+    const pp=d.precipitation_probability_max&&d.precipitation_probability_max[0];return {wx:WXC(d.weather_code&&d.weather_code[0])+(pp!=null&&pp>=20?` (강수 ${pp}%)`:''),temp:`${Math.round(lo)} ~ ${Math.round(hi)}℃`,src:m?'기상청 KMA 예보 모델':'예보 모델'}}catch(e){}}return null}
 function planForm(cb){const sh=curSheet();const L=sh?getLifts(sh):[];const lifts=[...new Set(S.shapes.filter(x=>sh&&x.sheetId===sh.id).map(x=>x.lift).filter(Boolean))].sort();const f=S.form||{};const today=new Date().toISOString().slice(0,10);
-  const fl=sh?floorLabel(sh):'';const v=(k,d='')=>esc(f[k]!=null?f[k]:d);
+  const fl=sh?floorLabel(sh):'';const tmr=new Date(Date.now()+9*3600e3+86400e3).toISOString().slice(0,10);const v=(k,d='')=>esc(f[k]!=null?f[k]:d);
   modal('타설계획서 엑셀 받기',`<p class="note">보내주신 타설계획서 양식(타설계획서 · 타설도면 · 물량산출근거표)으로 만들어요. 2D 도면과 3D 그림도 들어가요. 적은 값은 다음에도 그대로 채워져요.</p>
    <div class="field"><label>범위</label><select id="pf_l"><option value="">지금 도면 전체</option>${lifts.map(l=>`<option value="${esc(l)}">${esc(l)}만</option>`).join('')}</select></div>
    <div class="field"><label>타설부위</label><input id="pf_loc" value="${esc(fl)} ${esc(lifts[0]||'')}"></div>
-   <div class="field"><label>타설예정일</label><input id="pf_d" type="date" value="${today}"></div>
+   <div class="field"><label>타설예정일</label><input id="pf_d" type="date" value="${tmr}"></div><p class="note" id="pf_wxn">내일 날씨를 불러오는 중…</p>
    <div class="field"><label>타설예정시간</label><input id="pf_tm" value="${v('time','09시 00분 ~ 17시 00분')}"></div>
    <details><summary style="cursor:pointer;margin:6px 0"><b>현장·레미콘·장비·인력 (한 번 적으면 저장)</b></summary>
    ${[['proj','공사명'],['corp','시공사'],['agent','현장대리인'],['rev','검토자'],['appr','승인자'],['wx','예상날씨'],['temp','예상기온'],['pump','장비 (펌프카)'],['vib','바이브레이터'],['crew','인력 (예: 콘크리트공 7, 형틀목공 2, 철근공 1, 미장공 7, 신호수 3)'],['cure','보양계획'],['safe','안전계획'],['cold','기후대책'],['rmc','레미콘 제조회사'],['bp','B/P 생산능력'],['cyc','Cycle Time'],['spec','규격'],['fck','설계기준'],['air','공기량'],['spc','공시체'],['etc','기타']].map(([k,t])=>`<div class="field"><label>${t}</label><input id="pf_${k}" value="${v(k)}"></div>`).join('')}</details>`,
    b=>{const g=k=>b.querySelector('#pf_'+k).value;const n={...f};for(const k of ['tm','proj','corp','agent','rev','appr','wx','temp','pump','vib','crew','cure','safe','cold','rmc','bp','cyc','spec','fck','air','spc','etc'])n[k==='tm'?'time':k]=g(k);S.form=n;save();
-     cb({lift:g('l'),loc:g('loc'),date:g('d')})},'엑셀 만들기')}
+     cb({lift:g('l'),loc:g('loc'),date:g('d')})},'엑셀 만들기');
+  const upd=async()=>{const d=$('#pf_d').value;const n=$('#pf_wxn');if(!d||!n)return;n.textContent=`${d} 날씨를 불러오는 중…`;const w=await wxFor(d);if(!$('#pf_wxn'))return;
+    if(w){$('#pf_wx').value=w.wx;$('#pf_temp').value=w.temp;n.textContent=`${d} 예보: ${w.wx}, ${w.temp} — ${w.src}(Open-Meteo 제공, 양천향교역 기준)으로 예상날씨·예상기온을 자동으로 채웠어요.`}else n.textContent=`${d} 예보를 불러오지 못했어요 (인터넷 확인, 예보는 약 2주 안쪽만 있어요). 예상날씨·기온은 직접 적어주세요.`};
+  $('#pf_d').onchange=upd;upd()}
 async function exportPlan(o){const sh=curSheet();if(!sh){toast('도면을 먼저 여세요');return}const list=S.shapes.filter(x=>x.sheetId===sh.id&&(!o.lift||x.lift===o.lift));if(!list.length){toast('이 범위에 물량이 없어요');return}
   busy('엑셀 만드는 중…');await new Promise(r=>setTimeout(r,50));
   try{const f=S.form||{};const rows=basisRows(list);const tot=rows.reduce((a,r)=>a+r.vol,0);const area=null;
