@@ -38,7 +38,7 @@ header h1{font-size:17px;margin:0 auto 0 2px;font-weight:700}header h1 b{color:v
 footer{border-top:1px solid var(--line);background:var(--bg);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
 .types{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 .types [data-t="자동"].on{background:#7c3aed;border-color:#7c3aed}
-@media(max-width:420px){.types button{font-size:14px}.types button small{font-size:9.5px}}
+@media(max-width:420px){header{gap:4px!important;padding:8px 6px!important}header h1{font-size:15px}header .btn{padding:8px 7px;font-size:13.5px}.types button{font-size:14px}.types button small{font-size:9.5px}}
 .types button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:9px 2px;font-size:15px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px}
 .types button small{font-size:10.5px;font-weight:500;color:var(--mut)}
 .types button.on{color:#fff}.types button.on small{color:rgba(255,255,255,.85)}
@@ -108,12 +108,13 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
   <header>
     <h1>타설<b>물량</b></h1>
     <label class="btn" for="fileIn">도면 열기</label><input id="fileIn" type="file" accept=".pdf,.dwg,.dxf,image/*,application/pdf,application/octet-stream,*/*" multiple hidden>
+    <button class="btn" id="bTr">지어 보기</button>
     <button class="btn" id="bLib">일람표</button>
     <button class="btn pri" id="bSum">집계</button>
   </header>
   <div id="stage">
     <canvas id="cv"></canvas>
-    <div id="empty"><div style="font-size:40px">📐</div><div>[도면 열기]로 PDF·DWG·DXF·사진 도면을 여세요.<br>아래에서 <b>벽체·슬래브·기둥·보</b>를 고르고 도면 위에 그리면 물량이 계산돼요.</div><label class="btn acc" for="fileIn">도면 열기</label></div>
+    <div id="empty"><div style="font-size:40px">📐</div><div>[도면 열기]로 PDF·DWG·DXF·사진 도면을 여세요.<br>아래에서 <b>벽체·슬래브·기둥·보</b>를 고르고 도면 위에 그리면 물량이 계산돼요.</div><label class="btn acc" for="fileIn">도면 열기</label><button class="btn" id="bDemo">예시 건물로 지어 보기</button></div>
     <div id="pager"><button class="btn" id="pgP">◀</button><div class="nm" id="pgN"></div><button class="btn" id="pgK" title="미리 분석한 기둥·보·벽·슬래브 구분 보기" style="display:none">구분</button><button class="btn" id="pgC" title="도면 위 부호가 일람표와 맞는지 색으로 보기">점검</button><button class="btn" id="pgX">▶</button></div>
     <div id="tip"></div>
     <div id="draw"><div class="msg" id="drawMsg"></div><button class="btn" id="dUndo">↶</button><button class="btn pri" id="dDone">완료</button></div>
@@ -140,7 +141,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.15.1';
+const APP_VER='3.16.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -426,8 +427,8 @@ let idb=null;
 function openDB(){return new Promise(res=>{try{const r=indexedDB.open('pour-qty',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{idb=r.result;res(idb)};r.onerror=()=>res(null)}catch(e){res(null)}})}
 function idbPut(k,v){return new Promise(res=>{if(!idb)return res();try{const t=idb.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res}catch(e){res()}})}
 function idbGet(k){return new Promise(res=>{if(!idb)return res(null);try{const q=idb.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
-let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>idbPut('state2',JSON.parse(JSON.stringify(S))),300)}
-function saveNow(){clearTimeout(saveT);idbPut('state2',JSON.parse(JSON.stringify(S)))}
+let saveT;function save(){if(S.demo)return;clearTimeout(saveT);saveT=setTimeout(()=>idbPut('state2',JSON.parse(JSON.stringify(S))),300)}
+function saveNow(){if(S.demo)return;clearTimeout(saveT);idbPut('state2',JSON.parse(JSON.stringify(S)))}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});window.addEventListener('pagehide',saveNow);
 
 /* ---------- 일람표 ---------- */
@@ -1609,6 +1610,168 @@ async function receiveShared(){if(!/[?&]share=1/.test(location.search)||!('cache
   const files=[];try{const c=await caches.open('pour-share');for(const req of await c.keys()){const r=await c.match(req);const buf=await r.arrayBuffer();files.push({name:decodeURIComponent(r.headers.get('x-name')||'shared'),arrayBuffer:()=>Promise.resolve(buf.slice(0))})}await caches.delete('pour-share')}catch(e){}
   if(files.length)handleFiles(files)}
 
+/* ================= 지어 보기: 그린 물량을 층층이 3D로 쌓고, 물량·기성·도면 불일치를 영상처럼 훑는 화면 ================= */
+const TR_TRUCK=6; // 레미콘 1대 m³
+const trGa=w=>w+(((w.charCodeAt(w.length-1)-0xAC00)%28)?'이':'가');
+const trFloor=r=>r==null?'층 미정':r<0?`지하${-r}층`:r>=200?'지붕':r>100?`PH${r-100}`:`${r}층`;
+/* 층별로 묶고, 도면마다 다른 원점을 아래층 기둥·벽 끝점에 맞춰 옮김 */
+function trData(){const by=new Map();
+  for(const s of S.shapes){if(!s.pts||!s.pts.length)continue;const sh=sheetOf(s);if(!sh)continue;const f=sheetFloor(sh);const key=f==null?'x'+sh.id:String(f);
+    if(!by.has(key))by.set(key,{key,f,name:f==null?sh.name:trFloor(f),list:[],vol:0,byT:{}});const F=by.get(key),v=calc(s).vol;F.list.push(s);F.vol+=v;F.byT[s.t]=(F.byT[s.t]||0)+v}
+  const fl=[...by.values()].sort((a,b)=>(a.f==null?1e6:a.f)-(b.f==null?1e6:b.f));let z=0,prev=null;
+  for(const F of fl){const ps=[];F.sheets=new Set(F.list.map(s=>s.sheetId));
+    F.P=[];for(const s of F.list){s._n=s.id}
+    F.P=v3Build(F.list,null).P;
+    // v3Build는 원본 순서를 바꾸므로 같은 규칙으로 원본을 다시 짝지음
+    const seq=[];const seg=s=>{let n=0;const k=(sheetOf(s)||{}).scale||1;for(let i=1;i<s.pts.length;i++)if(Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1])*k)n++;return n};
+    for(const s of F.list){if(s.t==='벽체')for(let i=seg(s);i--;)seq.push(s);else if(s.t==='기둥')seq.push(s)}
+    for(const s of F.list)if(s.t==='슬래브')seq.push(s);for(const s of F.list)if(s.t==='계단')seq.push(s);
+    for(const s of F.list)if(s.t==='보'||s.t==='H빔공극')for(let i=seg(s);i--;)seq.push(s);
+    F.P.forEach((p,i)=>{p.s=seq[i]});for(const s of F.list)delete s._n;
+    F.h=Math.max(...F.P.map(p=>p.z1),0);
+    F.cols=F.P.filter(p=>p.t==='기둥').map(p=>({p,c:centroid(p.b)}));
+    F.ends=F.P.filter(p=>p.t==='벽체'&&!p.su).flatMap(p=>[p.b[0],p.b[1]]);
+    F.dx=F.dy=0;F.fit='ok';
+    if(prev){const A=prev.cols.length>1&&F.cols.length>1?[prev.cols.map(c=>c.c),F.cols.map(c=>c.c)]:[prev.ends,F.ends];const o=trAlign(A[0],A[1]);
+      if(o){F.dx=o.dx+prev.dx;F.dy=o.dy+prev.dy;F.fit=o.n>=3?'ok':'weak'}else{const c=q=>{const x=q.P.flatMap(p=>p.b.map(v=>v[0])),y=q.P.flatMap(p=>p.b.map(v=>v[1]));return [(trMin(x)+trMax(x))/2,(trMin(y)+trMax(y))/2]};
+        if(F.P.length&&prev.P.length){const a=c(prev),b=c(F);F.dx=a[0]-b[0]+prev.dx;F.dy=a[1]-b[1]+prev.dy}F.fit='weak'}}
+    F.z=z;z+=F.h;if(F.P.length)prev=F}
+  return fl}
+const trMin=a=>a.reduce((x,y)=>y<x?y:x,1/0),trMax=a=>a.reduce((x,y)=>y>x?y:x,-1/0);
+function trAlign(A,B){if(!A.length||!B.length)return null;A=A.slice(0,250);B=B.slice(0,250);const m=new Map();
+  for(const a of A)for(const b of B){const dx=a[0]-b[0],dy=a[1]-b[1];const k=Math.round(dx/150)+','+Math.round(dy/150);const o=m.get(k)||{n:0,x:0,y:0};o.n++;o.x+=dx;o.y+=dy;m.set(k,o)}
+  let b=null;for(const o of m.values()){const x=o.x/o.n,y=o.y/o.n;if(!b||o.n>b.n||(o.n===b.n&&Math.hypot(x,y)<Math.hypot(b.dx,b.dy)))b={n:o.n,dx:x,dy:y}}return b&&b.n>=2?b:null}
+/* 층별로 안 맞는 곳 */
+function trIssues(fl){const Q=[];const add=(F,kind,s,title,why,ask,diff)=>Q.push({F,kind,s,title,why,ask,diff});
+  const code=s=>codeKey(s.code||'?');
+  fl.forEach((F,i)=>{const D=i?fl[i-1]:null;
+    // 1. 받치는 기둥·벽이 없는 기둥
+    if(D&&D.cols.length&&F.fit==='ok'&&F.f!=null&&D.f!=null&&(F.f===D.f+1||(D.f===-1&&F.f===1))){const xs=D.P.flatMap(p=>p.b.map(v=>v[0]+D.dx)),ys=D.P.flatMap(p=>p.b.map(v=>v[1]+D.dy));const bx=[trMin(xs),trMax(xs),trMin(ys),trMax(ys)];
+      for(const c of F.cols){const q=[c.c[0]+F.dx,c.c[1]+F.dy];if(q[0]<bx[0]||q[0]>bx[1]||q[1]<bx[2]||q[1]>bx[3])continue;
+        const near=D.cols.some(k=>Math.hypot(k.c[0]+D.dx-q[0],k.c[1]+D.dy-q[1])<700);const l=[q[0]-D.dx,q[1]-D.dy];
+        const wall=D.P.some(p=>p.t==='벽체'&&!p.su&&(inPoly(l,p.b)||p.b.some((a,j)=>segD(l,a,p.b[(j+1)%4])<200)));
+        if(!near&&!wall)add(F,'받침',c.p.s,`${code(c.p.s)} 기둥 아래에 기둥이 없어요`,`${D.name} 같은 자리에 기둥도 벽도 안 잡혔어요. 보 위에 선 기둥이거나 ${D.name} 기둥이 빠진 거예요.`,`${F.name} ${code(c.p.s)} 기둥을 받치는 ${D.name} 부재(전이보 여부)와 주각 상세를 확인 부탁드립니다.`,null)}}
+    // 2. 위층 기둥이 더 큼
+    if(D&&F.fit==='ok')for(const c of F.cols){const k=D.cols.find(k=>Math.hypot(k.c[0]+D.dx-c.c[0]-F.dx,k.c[1]+D.dy-c.c[1]-F.dy)<700);if(!k)continue;const a=libOf(c.p.s.code),b=libOf(k.p.s.code);if(!a||!b||!a.B||!b.B)continue;const ar=l=>l.B*(l.H||l.B);
+      if(ar(a)>ar(b)*1.02)add(F,'단면',c.p.s,`${code(c.p.s)} 기둥이 아래층보다 커요`,`${D.name} ${code(k.p.s)} ${dimStr(b)}, ${F.name} ${dimStr(a)}예요. 보통은 위로 갈수록 같거나 작아져요.`,`${F.name} ${code(c.p.s)} 단면(${dimStr(a)})이 하부층(${dimStr(b)})보다 큽니다. 일람표 확인 부탁드립니다.`,(ar(a)-ar(b))/1e6*(+c.p.s.h||0)/1000)}
+    // 3. 같은 부호인데 이 층만 치수가 다름
+    const seen=new Set();for(const s of F.list){const l=libOf(s.code);if(!l||s.t==='기둥'||seen.has(s.code))continue;seen.add(s.code);const nb=[fl[i-1],fl[i+1]].filter(Boolean).map(N=>{const x=N.list.find(y=>y.t===s.t&&code(y)===code(s));return x&&libOf(x.code)&&{N,l:libOf(x.code)}}).filter(Boolean);
+      if(nb.length===2&&nb.every(n=>dimStr(n.l)!==dimStr(l))&&dimStr(nb[0].l)===dimStr(nb[1].l)){const same=F.list.filter(x=>x.code===s.code);const v=same.reduce((a,x)=>a+calc(x).vol,0);const o={...l};let v2=0;Object.assign(l,{B:nb[0].l.B,H:nb[0].l.H,T:nb[0].l.T,As:nb[0].l.As});try{v2=same.reduce((a,x)=>a+calc(x).vol,0)}finally{Object.assign(l,o)}
+        add(F,'단면',s,`${code(s)} 치수가 이 층만 달라요`,`위아래 층은 ${dimStr(nb[0].l)}, ${F.name}만 ${dimStr(l)}예요. ${same.length}개 부재에 걸려요.`,`${code(s)} 단면이 ${F.name} ${dimStr(l)}, 상·하부층 ${dimStr(nb[0].l)}로 다릅니다. 어느 값이 맞는지 확인 부탁드립니다.`,v2-v)}}
+    // 4. 겹침·추정·빠진 값
+    const seg=F.P.filter(p=>(p.t==='벽체'||p.t==='보')&&!p.su&&p.s.pts.length===2),dup=new Set();
+    for(let a=0;a<seg.length;a++)for(let b=a+1;b<seg.length;b++){const p=seg[a],q=seg[b];if(p.t!==q.t||p.s===q.s||(p.s.lift||'')!==(q.s.lift||'')||dup.has(q.s))continue;const m=(u,v)=>[(u[0]+v[0])/2,(u[1]+v[1])/2],e=x=>[m(x.b[0],x.b[3]),m(x.b[1],x.b[2])];const [p0,p1]=e(p),[q0,q1]=e(q),d=(u,v)=>Math.hypot(u[0]-v[0],u[1]-v[1]);
+      if((d(p0,q0)<300&&d(p1,q1)<300)||(d(p0,q1)<300&&d(p1,q0)<300)){dup.add(q.s);const v=calc(q.s).vol;add(F,'겹침',q.s,`${code(q.s)} ${q.t}가 두 번 잡혔어요`,`같은 자리에 ${code(p.s)} 부재가 이미 있어 ${fmt(v)} m³가 이중 계산됐어요.`,null,-v)}}
+    for(const s of F.list){const c=calc(s);if(c.warn)add(F,'빠짐',s,`${code(s)} ${s.t}: ${c.warn}`,`값이 없어 물량이 0으로 계산됐어요.`,`${F.name} ${s.t} ${code(s)}의 ${c.warn.replace(' 없음','')} 값을 확인 부탁드립니다.`,null)
+      else if(s.unk)add(F,'추정',s,`${code(s)} ${s.t}는 추정값이에요`,s.why||'근처에서 부호나 두께를 확실히 못 찾았어요.',`${F.name} ${s.t} ${code(s)}의 부호와 치수를 확인 부탁드립니다.`,null)}});
+  const rank={'받침':0,'겹침':1,'단면':2,'빠짐':3,'추정':4};return Q.sort((a,b)=>rank[a.kind]-rank[b.kind])}
+/* 예시 건물 (가상) */
+function trSample(){const sheets=[],shapes=[],lib=[];const L=(code,type,B,H,T)=>lib.push({code,type,B:B||0,H:H||0,T:T||0});let n=0;const FL=[[-1,'B1F'],[1,'1F'],[2,'2F'],[3,'3F'],[4,'4F'],[5,'5F']];
+  for(const [f,t] of FL){const id='s'+f,h=f<0?4200:f===1?4000:3300;const low=f<=2;sheets.push({id,name:f<0?'지하1층 구조평면도':`지상${f}층 구조평면도`,scale:1,kind:'dxf'});
+    L(`C1 (${t})`,'기둥',low?700:600,low?700:600);L(`C2 (${t})`,'기둥',500,500);L(`CW1 (${t})`,'벽체',0,0,low?300:250);L(`G1 (${t})`,'보',400,f===3?600:700);L(`B1 (${t})`,'보',300,600);L(`S1 (${t})`,'슬래브',0,0,180);if(f<0)L('BW1 (B1F)','벽체',0,0,400);
+    const a=(ty,c,pts,o)=>shapes.push({id:'d'+(n++),sheetId:id,t:ty,code:c&&`${c} (${t})`,pts,...o});
+    for(const x of [0,8000,16000,24000])for(const y of [0,8000,16000]){if((x===8000||x===16000)&&y===8000)continue;a('기둥','C1',[[x,y]],{h:f===2&&x===24000&&y===8000?0:h})}
+    if(f===4||f===5)a('기둥','C2',[[4000,8000]],{h});
+    const r=[[9000,8600],[15000,8600],[15000,14000],[9000,14000]];r.forEach((p,i)=>a('벽체','CW1',[p,r[(i+1)%4]],{h,...(i===0?{opn:[1400]}:{})}));if(f===1)a('벽체','CW1',[[15000,8600],[15000,14000]],{h});
+    if(f<0){const o=[[-200,-200],[24200,-200],[24200,16200],[-200,16200]];o.forEach((p,i)=>a('벽체','BW1',[p,o[(i+1)%4]],{h}))}
+    for(const y of [0,16000])for(const x of [0,8000,16000])a('보','G1',[[x,y],[x+8000,y]],{slabT:180});for(const x of [0,24000])for(const y of [0,8000])a('보','G1',[[x,y],[x,y+8000]],{slabT:180});
+    for(const x of [8000,16000])a('보','G1',[[x,0],[x,16000]],{slabT:180});a('보','B1',[[0,8000],[8000,8000]],{slabT:180});a('보','B1',[[16000,8000],[24000,8000]],{slabT:180,...(f===5?{unk:1,why:'부호 글자가 멀리 있어 B1로 추정했어요 (폭 300mm는 도면과 같음)'}:{})});
+    a('슬래브','S1',[[0,0],[24000,0],[24000,16000],[0,16000]],{ded:32.4,holes:[r]})}
+  const st={v:2,sheets,shapes,lib,active:null,cur:S.cur,alias:{},set:{tol:1800},demo:1,bill:{}};return st}
+let trOpen=null;
+function loadThree(){return window.THREE?Promise.resolve(true):new Promise(r=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';s.onload=()=>r(!!window.THREE);s.onerror=()=>r(false);document.head.appendChild(s)})}
+async function openTour(demo){if(trOpen)return;busy('3D 준비 중…');const ok=await loadThree();busy(null);if(!ok){toast('3D 엔진을 불러오지 못했어요 (인터넷 확인)');return}
+  const real=S;if(demo){saveNow();S=trSample();const f0=trData();for(const F of f0)S.bill[F.key]=Math.round(F.vol*(F.f===2?1.075:F.f===3?0.985:1.004)*10)/10}
+  const fl=trData();if(!fl.some(F=>F.P.length)){S=real;toast('아직 그린 물량이 없어요. 도면에서 [자동]으로 먼저 잡아 주세요');return}
+  const IS=trIssues(fl),tot=fl.reduce((a,F)=>a+F.vol,0);S.bill=S.bill||{};
+  const types=TYPES.filter(t=>fl.some(F=>F.byT[t])),tv=t=>fl.reduce((a,F)=>a+(F.byT[t]||0),0);types.sort((a,b)=>tv(b)-tv(a));
+  /* 재생 시간표: 초 */
+  const CH=[{k:'지어 보기',d:Math.min(24,fl.length*2.2)+1.5},{k:'물량 짚기',d:types.length*2.4+1},{k:'기성 맞추기',d:Math.max(4,Math.min(12,fl.length*1.4))},{k:'안 맞는 곳',d:Math.max(3,Math.min(IS.length,8)*3.2)}];let acc=0;for(const c of CH){c.s=acc;acc+=c.d}const END=acc;
+  const el=document.createElement('div');el.id='tr';el.innerHTML=`<style>
+   #tr{position:fixed;inset:0;z-index:15;background:#0f2540;display:flex;flex-direction:column;color:#fff;padding-top:env(safe-area-inset-top)}
+   #tr button{font:inherit;cursor:pointer}#tr button:focus-visible,#tr input:focus-visible{outline:3px solid #f59e0b;outline-offset:1px}
+   #trH{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px}#trH b{flex:1;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+   #trH button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #4b6b93;background:none;color:#fff}
+   #trM{flex:1;min-height:0;display:flex;flex-direction:column}#trV{position:relative;flex:0 0 46%;min-height:210px}#trV canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;object-fit:contain}
+   #tr.rec #trR,#tr.rec #trP,#tr.rec #trX,#tr.rec #trCv{pointer-events:none}#tr.rec #trR,#tr.rec #trX{opacity:.35}#tr.rec #trRec{background:#b91c1c;border-color:#b91c1c}
+   #trS{position:absolute;inset:0;z-index:2;background:#0f2540;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}#trS video{flex:1;min-height:0;max-width:100%;background:#000;border-radius:8px}#trS p{margin:0;font-size:14px;color:#c7d9ee;text-align:center}#trS div{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}#trS button{min-height:46px;padding:0 18px;border-radius:8px;border:1px solid #4b6b93;background:none;color:#fff}#trS .p{background:#fff;color:#0f2540;font-weight:700}
+   #trN{position:absolute;left:14px;top:4px;pointer-events:none}#trN strong{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}#trN span{font-size:14px;color:#c7d9ee}
+   #trC{position:absolute;left:12px;right:12px;bottom:8px;text-align:center;pointer-events:none}#trC span{display:inline-block;background:rgba(5,15,28,.84);padding:6px 12px;border-radius:6px;font-size:15px;line-height:1.45}
+   #trP{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 6px}#trPl{width:48px;height:44px;border:0;background:none;color:#fff;font-size:15px!important}#trB{flex:1;display:flex;gap:3px;height:44px;align-items:center;touch-action:none;cursor:pointer}#trB i{height:6px;background:#4b6b93;border-radius:3px;overflow:hidden}#trB u{display:block;height:100%;width:0;background:#f59e0b}#trT{font-size:13px;font-variant-numeric:tabular-nums;color:#c7d9ee}
+   #trK{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff}#trK button{min-height:46px;border:0;border-bottom:3px solid #cbd5e1;background:#fff;color:#475569;font-size:14px;padding:0 2px}#trK button[aria-pressed=true]{color:#0f2540;font-weight:700;border-color:#f59e0b}
+   #trD{flex:1;min-height:0;overflow:auto;background:#fff;color:#0f172a;padding:12px 14px calc(16px + env(safe-area-inset-bottom));font-size:15px;line-height:1.5}
+   #trD h3{margin:0 0 8px;font-size:18px;line-height:1.35}#trD p{margin:0 0 10px;color:#475569;font-size:14px}
+   .trr{display:grid;grid-template-columns:62px minmax(0,1fr) 82px;gap:8px;align-items:center;min-height:44px;width:100%;border:0;border-bottom:1px solid #e2e8f0;background:none;color:inherit;text-align:left;padding:4px 0}.trr em{font-style:normal;height:14px;display:flex;border-radius:2px;overflow:hidden}.trr em s{display:block;height:100%}.trr b,.trr output{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+   .trr.on{background:#fff7e6}.trb{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr) 84px}.trb input{width:100%;height:42px;font-size:16px;border:1px solid #94a3b8;border-radius:6px;padding:0 8px;text-align:right;background:#fff;color:#0f172a}
+   .tri{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e2e8f0;background:none;color:inherit;padding:11px 6px}.tri.on{background:#fff7e6}.tri b{display:block}.tri span{display:block;font-size:14px;color:#475569}.tri i{float:right;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;margin-left:8px}
+   .trbtn{min-height:44px;border:1px solid #1e3a5f;border-radius:8px;background:#1e3a5f;color:#fff;padding:0 14px;margin:12px 6px 0 0}
+   @media(min-width:820px){#trM{flex-direction:row}#trL{flex:1;display:flex;flex-direction:column;min-width:0}#trV{flex:1}#trR{width:400px;display:flex;flex-direction:column;min-height:0}}
+   @media(max-width:819px){#trL{display:flex;flex-direction:column;flex:0 0 54%;min-height:0}#trV{flex:1;min-height:0}#trR{flex:1;min-height:0;display:flex;flex-direction:column}}
+  </style><div id="trH"><b>${demo?'예시 건물 지어 보기 (가상)':'지어 보기'}</b><button id="trRec">영상 저장</button><button id="trX">닫기</button></div><div id="trM"><div id="trL"><div id="trV"><canvas id="trCv" aria-label="층별로 쌓은 건물 3D"></canvas><div id="trN"><strong id="trNv"></strong><span id="trNs"></span></div><div id="trC"><span id="trCt"></span></div></div>
+   <div id="trP"><button id="trPl">재생</button><div id="trB" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="${Math.round(END)}">${CH.map(c=>`<i style="flex:${c.d}"><u></u></i>`).join('')}</div><span id="trT"></span></div></div>
+   <div id="trR"><div id="trK">${CH.map((c,i)=>`<button data-c="${i}">${c.k}${i===3?` ${IS.length}`:''}</button>`).join('')}</div><div id="trD"></div></div></div>`;document.body.appendChild(el);trOpen=el;
+  /* ---- 3D ---- */
+  const T3=window.THREE,cv3=$('#trCv');let gl;try{gl=new T3.WebGLRenderer({canvas:cv3,antialias:true})}catch(e){el.remove();trOpen=null;S=real;toast('이 기기에서는 3D를 열 수 없어요');return}
+  gl.setPixelRatio(Math.min(2,devicePixelRatio||1));gl.setClearColor(0x0f2540);const sc=new T3.Scene(),cam=new T3.PerspectiveCamera(35,1,.1,5000);sc.add(new T3.HemisphereLight(0xffffff,0x5b7694,.85));const sun=new T3.DirectionalLight(0xffffff,.55);sun.position.set(40,80,30);sc.add(sun);
+  const all=fl.flatMap(F=>F.P.flatMap(p=>p.b.map(v=>[(v[0]+F.dx)/1000,(v[1]+F.dy)/1000])));const X0=trMin(all.map(v=>v[0])),X1=trMax(all.map(v=>v[0])),Y0=trMin(all.map(v=>v[1])),Y1=trMax(all.map(v=>v[1]));const cx=(X0+X1)/2,cy=(Y0+Y1)/2,HT=fl.reduce((a,F)=>a+F.h,0)/1000,span=Math.max(X1-X0,Y1-Y0,HT,3);
+  const zg=(fl.find(F=>F.f==null||F.f>0)||{z:0}).z/1000;const grid=new T3.GridHelper(span*2.4,24,0x4b6b93,0x26466b);grid.position.y=zg;sc.add(grid);
+  const order={'기둥':0,'벽체':.12,'계단':.4,'보':.45,'H빔공극':.5,'단차':.6,'슬래브':.68};const M=[];const lineM=new T3.LineBasicMaterial({color:0x0f2540,transparent:true,opacity:.45});const many=fl.reduce((a,F)=>a+F.P.length,0)>2500;
+  fl.forEach((F,fi)=>F.P.forEach(p=>{const h=(p.z1-p.z0)/1000;if(!(h>0)||p.b.length<3)return;const q=v=>new T3.Vector2((v[0]+F.dx)/1000-cx,(v[1]+F.dy)/1000-cy);const sh=new T3.Shape(p.b.map(q));for(const o of p.hb||[])if(o.length>2)sh.holes.push(new T3.Path(o.map(q)));let ge;try{ge=new T3.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false})}catch(e){return}
+    ge.rotateX(-Math.PI/2);const base=new T3.Color(COLOR[p.t]||'#64748b');const m=new T3.Mesh(ge,new T3.MeshLambertMaterial({color:base,transparent:true,side:T3.DoubleSide}));const y=(F.z+p.z0)/1000;m.position.y=y;if(!many)m.add(new T3.LineSegments(new T3.EdgesGeometry(ge,30),lineM));sc.add(m);ge.computeBoundingSphere();M.push({m,p,F,fi,y,base,c:ge.boundingSphere.center})}));
+  let yaw=.75,pit=.42,zm=1,tgt=new T3.Vector3(0,HT/2,0),want={t:tgt.clone(),z:1},t=0,play=false,last=0,sel=null,raf=0,chap=-1,selF=null;const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const cap=x=>{const e=$('#trCt');if(e.textContent!==x)e.textContent=x},big=(a,b)=>{$('#trNv').textContent=a;$('#trNs').textContent=b};
+  const paint=(f)=>{for(const o of M){const r=f(o);o.m.visible=r.a>.01;o.m.material.opacity=r.a;o.m.material.depthWrite=r.a>.5;o.m.material.color.copy(r.c?new T3.Color(r.c):o.base);o.m.position.y=o.y+(r.dy||0);if(o.m.children[0])o.m.children[0].visible=r.a>.3}};
+  const full=o=>o.p.t==='슬래브'?.55:1;
+  /* 시각 t의 화면을 그대로 만듦 */
+  function state(){let ci=CH.findIndex(c=>t<c.s+c.d-1e-6);if(ci<0)ci=3;const c=CH[ci],u=Math.max(0,t-c.s);if(ci!==chap){chap=ci;sel=ci===3?sel:null;selF=null;panel()}
+    want.t.set(0,HT*.44,0);want.z=1;
+    if(ci===0){const per=(c.d-1.5)/fl.length,k=Math.min(fl.length,u/per),i=Math.min(fl.length-1,Math.floor(k)),fr=k>=fl.length?1:k-i;let v=0;
+      paint(o=>{const s=order[o.p.t]||0,g=o.fi<i?1:o.fi>i?0:Math.max(0,Math.min(1,(fr-s)/.28));const e=1-(1-g)**3;return {a:g?full(o)*Math.min(1,g*2):0,dy:calm?0:(1-e)*4}});
+      fl.forEach((F,j)=>{v+=j<i?F.vol:j===i?F.vol*fr:0});big(fmt(v,1)+' m³',`레미콘 약 ${Math.ceil(v/TR_TRUCK)}대 (1대 ${TR_TRUCK} m³)`);const F=fl[i];cap(k>=fl.length?`${fl.length}개 층을 모두 세웠어요. 전체 ${fmt(tot,1)} m³예요.`:`${F.name}: ${fr<.4?'기둥과 벽을 세우고':fr<.68?'보를 걸고':'슬래브를 덮어요'} (${fmt(F.vol,1)} m³)`);hiRow(i)}
+    else if(ci===1){const i=Math.min(types.length-1,Math.floor(u/2.4)),ty=types[i];if(selF){const F=selF;paint(o=>({a:o.F===F?full(o):.06}));want.t.y=(F.z+F.h/2)/1000;want.z=1.25;big(fmt(F.vol,1)+' m³',F.name);cap(`${F.name}은 전체의 ${fmt(F.vol/tot*100,0)}%, 레미콘 약 ${Math.ceil(F.vol/TR_TRUCK)}대예요.`)}
+      else{paint(o=>({a:o.p.t===ty?1:.07}));const mx=fl.reduce((a,F)=>(F.byT[ty]||0)>(a.byT[ty]||0)?F:a,fl[0]);big(fmt(tv(ty),1)+' m³',ty);cap(`${trGa(ty)} 전체의 ${fmt(tv(ty)/tot*100,0)}%예요. ${mx.name}에 가장 많이 들어가요 (${fmt(mx.byT[ty]||0,1)} m³).`)}}
+    else if(ci===2){const B=fl.map(F=>billOf(F));paint(o=>{const b=billOf(o.F);return {a:full(o),c:b==null?'#94a3b8':Math.abs(b.p)<=2?'#059669':b.p>0?'#dc2626':'#d97706'}});const got=B.filter(Boolean);const w=got.length?fl.filter(F=>billOf(F)).reduce((a,F)=>Math.abs(billOf(F).p)>Math.abs(billOf(a).p)?F:a):null;
+      if(w){const s=got.reduce((a,b)=>a+b.d,0);big((s>0?'+':'')+fmt(s,1)+' m³','기성 물량 − 도면 물량');const b=billOf(w);cap(Math.abs(b.p)>2?`${w.name} 기성이 도면보다 ${fmt(Math.abs(b.d),1)} m³ ${b.d>0?'많아요':'적어요'} (${fmt(Math.abs(b.p),1)}%).`:'넣은 층은 모두 도면과 2% 안에서 맞아요.')}else{big(fmt(tot,1)+' m³','도면 물량');cap('층별 기성 물량을 넣으면 많이 청구된 층이 빨갛게 보여요.')}}
+    else{const i=Math.min(IS.length-1,Math.floor(u/3.2));const q=sel||IS[i];if(!q){paint(o=>({a:full(o)}));big('0곳','안 맞는 곳');cap('층끼리 비교해서 안 맞는 곳을 찾지 못했어요.')}
+      else{const o1=M.filter(o=>o.p.s===q.s);paint(o=>({a:o.p.s===q.s?1:o.F===q.F?.22:.06,c:o.p.s===q.s?'#facc15':null}));if(o1[0]){const o=o1[0];want.t.set(o.c.x,o.y+o.c.y,o.c.z);want.z=2}else{want.t.y=(q.F.z+q.F.h/2)/1000}big(q.diff?(q.diff>0?'+':'')+fmt(q.diff,2)+' m³':q.F.name,q.diff?`${q.F.name} · 바로잡으면 달라지는 양`:'확인이 필요한 곳');cap(q.title);const n=IS.indexOf(q);$$('#trD .tri').forEach((b,j)=>b.classList.toggle('on',j===n))}}
+    CH.forEach((c,i)=>{$$('#trB u')[i].style.width=Math.max(0,Math.min(100,(t-c.s)/c.d*100))+'%'});const mm=x=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,'0')}`;$('#trT').textContent=`${mm(t)} / ${mm(END)}`;$('#trB').setAttribute('aria-valuenow',Math.round(t));$('#trPl').textContent=play?'멈춤':t>=END?'다시':'재생'}
+  const billOf=F=>{const b=parseFloat(S.bill[F.key]);return isFinite(b)&&b>0&&F.vol?{b,d:b-F.vol,p:(b-F.vol)/F.vol*100}:null};
+  const hiRow=i=>$$('#trD .trr').forEach(r=>r.classList.toggle('on',+r.dataset.f===i));
+  function panel(){$$('#trK button').forEach((b,i)=>b.setAttribute('aria-pressed',i===chap));const D=$('#trD');D.scrollTop=0;const mx=trMax(fl.map(F=>F.vol))||1;const idx=fl.map((F,i)=>i).reverse();const weak=fl.filter(F=>F.fit==='weak');
+    const bars=idx.map(i=>{const F=fl[i];return `<button class="trr" data-f="${i}"><span>${esc(F.name)}</span><em>${types.map(t=>`<s style="width:${(F.byT[t]||0)/mx*100}%;background:${COLOR[t]}"></s>`).join('')}</em><b>${fmt(F.vol,1)}</b></button>`}).join('');
+    if(chap===0)D.innerHTML=`<h3>${fl.length}개 층, 모두 ${fmt(tot,1)} m³</h3><p>층을 누르면 그 층까지만 지어요. 숫자는 m³예요.</p>${bars}${weak.length?`<p style="margin-top:10px">${weak.map(F=>esc(F.name)).join(', ')}은 아래층과 겹치는 기둥·벽이 적어 위치가 어긋나 보일 수 있어요. 물량에는 영향이 없어요.</p>`:''}`;
+    if(chap===1){D.innerHTML=`<h3>${trGa(types[0])} 가장 많아요</h3>${types.map(t=>`<button class="trr" data-t="${t}"><span>${t}</span><em><s style="width:${tv(t)/tv(types[0])*100}%;background:${COLOR[t]}"></s></em><b>${fmt(tv(t),1)}</b></button>`).join('')}<p style="margin-top:14px">층을 누르면 그 층만 볼 수 있어요.</p>${bars}`}
+    if(chap===2){D.innerHTML=`<h3>기성 물량을 층별로 넣어 보세요</h3><p>${demo?'들어 있는 숫자는 가상의 예시예요. ':''}차이가 2%를 넘으면 표시해요. 할증이 들어간 숫자면 그만큼 많게 나와요.</p><div class="trr trb"><span>층</span><b>도면 m³</b><b>기성 m³</b><b>차이</b></div>${idx.map(i=>{const F=fl[i];return `<div class="trr trb"><label for="trb${i}">${esc(F.name)}</label><b>${fmt(F.vol,1)}</b><input id="trb${i}" data-b="${i}" inputmode="decimal" value="${esc(S.bill[F.key]??'')}"><output id="tro${i}"></output></div>`}).join('')}`;const o=()=>idx.forEach(i=>{const b=billOf(fl[i]),e=$('#tro'+i);e.textContent=b?(b.d>0?'+':'')+fmt(b.d,1):'';e.style.color=!b||Math.abs(b.p)<=2?'#047857':b.p>0?'#b91c1c':'#b45309'});o();$$('#trD [data-b]').forEach(n=>n.oninput=()=>{play=false;S.bill[fl[+n.dataset.b].key]=n.value.replace(/,/g,'').trim();save();o();state()})}
+    if(chap===3){const ask=IS.filter(q=>q.ask);D.innerHTML=`<h3>${IS.length?`타설 전에 확인할 곳 ${IS.length}군데`:'안 맞는 곳을 찾지 못했어요'}</h3><p>앱에 그려진 물량과 일람표를 층끼리 비교한 결과예요. 도면에서 한 번 더 확인하세요.</p>${IS.slice(0,200).map((q,i)=>`<button class="tri" data-i="${i}">${q.diff?`<i>${q.diff>0?'+':''}${fmt(q.diff,2)}</i>`:''}<b>${esc(q.F.name)} · ${esc(q.title)}</b><span>${esc(q.why)}</span></button>`).join('')}${IS.length>200?`<p>200군데까지만 보여요.</p>`:''}${ask.length?`<button class="trbtn" id="trAsk">질의 문구 ${ask.length}건 복사</button>`:''}${demo?'':'<button class="trbtn" id="trGo" hidden>도면에서 보기</button>'}`;
+      $$('#trD .tri').forEach(b=>b.onclick=()=>{play=false;sel=IS[+b.dataset.i];const g=$('#trGo');if(g)g.hidden=false;state()});
+      if($('#trAsk'))$('#trAsk').onclick=async()=>{const x=(demo?'[가상 예시 · 실제 현장 내용이 아니에요]\n':'')+'[도면 확인 요청]\n'+ask.map((q,i)=>`${i+1}. ${q.ask}`).join('\n');try{await navigator.clipboard.writeText(x);toast('질의 문구를 복사했어요')}catch(e){const a=document.createElement('textarea');a.value=x;a.style.cssText='width:100%;height:160px;margin-top:10px;font-size:16px';a.setAttribute('aria-label','질의 문구');D.appendChild(a);a.select();toast('아래 글을 길게 눌러 복사하세요')}};
+      if($('#trGo'))$('#trGo').onclick=()=>{const s=sel&&sel.s;if(s){close();goShape(s)}}}
+    $$('#trD button.trr').forEach(b=>b.onclick=()=>{play=false;if(b.dataset.t){selF=null;t=CH[1].s+types.indexOf(b.dataset.t)*2.4+.1}else if(chap===0)t=(+b.dataset.f+.999)*(CH[0].d-1.5)/fl.length;else selF=fl[+b.dataset.f];state()})}
+  function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)/1000||0);last=now;if(play){t=Math.min(END,t+dt);if(!calm&&chap!==3)yaw+=dt*.1;if(t>=END)play=false;state();if(!play&&rec)rec.end=now+1200}
+    const e=calm?1:1-Math.exp(-dt*4);tgt.lerp(want.t,e);cur+=(want.z-cur)*e;const W=rec?rec.W:cv3.clientWidth,H=rec?rec.H:cv3.clientHeight;const pr=gl.getPixelRatio();if(cv3.width!==Math.floor(W*pr)||cv3.height!==Math.floor(H*pr)){gl.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix()}
+    const R=span*(cam.aspect<1.2?2.5/Math.min(1,cam.aspect):2.1)/(cur*zm);cam.position.set(tgt.x+R*Math.cos(pit)*Math.sin(yaw),tgt.y+R*Math.sin(pit),tgt.z+R*Math.cos(pit)*Math.cos(yaw));cam.lookAt(tgt);gl.render(sc,cam);if(rec){compose();if(rec.end&&now>rec.end)recStop(true)}}
+  /* ---- 영상 저장: 3D 화면에 숫자·자막을 얹어 세로 720×1280으로 녹화 ---- */
+  let rec=null;const recType=()=>typeof MediaRecorder==='undefined'||!HTMLCanvasElement.prototype.captureStream?'':['video/mp4;codecs=avc1.42E01F','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+  function compose(){const g=rec.g,W=rec.W,H=rec.H,ft=(n,b)=>g.font=`${b?'700 ':''}${n}px system-ui,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif`;g.drawImage(cv3,0,0,W,H);g.textAlign='left';g.fillStyle='#f59e0b';ft(28,1);g.fillText(CH[chap].k+(demo?' · 가상 예시':''),40,72);g.fillStyle='#fff';ft(76,1);g.fillText($('#trNv').textContent,40,154);g.fillStyle='#c7d9ee';ft(28);g.fillText($('#trNs').textContent,40,198);
+    ft(32);const L=[];let l='';for(const w of $('#trCt').textContent.split(' ')){const n=l?l+' '+w:w;if(l&&g.measureText(n).width>W-120){L.push(l);l=w}else l=n}if(l)L.push(l);const bh=L.length*46+32,y=H-110-bh;g.fillStyle='rgba(5,15,28,.86)';g.fillRect(36,y,W-72,bh);g.fillStyle='#fff';g.textAlign='center';L.forEach((x,i)=>g.fillText(x,W/2,y+50+i*46));
+    let x=40;const bw=W-80-6*(CH.length-1);for(const c of CH){const w=bw*c.d/END;g.fillStyle='#4b6b93';g.fillRect(x,H-64,w,8);g.fillStyle='#f59e0b';g.fillRect(x,H-64,w*Math.max(0,Math.min(1,(t-c.s)/c.d)),8);x+=w+6}}
+  function recStart(){const mt=recType();if(!mt){toast('이 브라우저는 영상 저장을 지원하지 않아요. 크롬에서 열어 주세요');return}const c=document.createElement('canvas');c.width=720;c.height=1280;const r={W:720,H:1280,g:c.getContext('2d'),parts:[],pr:gl.getPixelRatio(),yaw};
+    try{r.st=c.captureStream(30);r.mr=new MediaRecorder(r.st,{mimeType:mt,videoBitsPerSecond:5e6})}catch(e){toast('영상을 만들 수 없어요: '+errMsg(e));return}
+    r.mr.ondataavailable=e=>{if(e.data&&e.data.size)r.parts.push(e.data)};r.mr.onerror=()=>{if(rec===r)recStop(false,'녹화 중 문제가 생겼어요. 다시 눌러 주세요')};r.mr.onstop=()=>{r.st.getTracks().forEach(k=>k.stop());if(r.keep&&r.parts.length&&trOpen===el)showVideo(new Blob(r.parts,{type:mt.split(';')[0]}))};
+    rec=r;gl.setPixelRatio(1);yaw=.75;pit=.42;zm=1;seek(0);play=true;el.classList.add('rec');$('#trRec').textContent='녹화 취소';compose();r.mr.start(1000);if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{if(rec===r)r.wl=w;else w.release()}).catch(()=>{});toast(`녹화 중이에요. ${Math.ceil(END+2)}초 동안 화면을 켜 두세요`)}
+  function recStop(keep,msg){const r=rec;if(!r)return;rec=null;r.keep=keep;play=false;gl.setPixelRatio(r.pr);el.classList.remove('rec');$('#trRec').textContent='영상 저장';if(r.wl)r.wl.release().catch(()=>{});if(r.mr.state!=='inactive')r.mr.stop();if(msg)toast(msg);state()}
+  function showVideo(b){const ext=/mp4/.test(b.type)?'mp4':'webm',n=new Date(),nm=`타설물량_지어보기${demo?'_예시':''}_${n.getFullYear()}${String(n.getMonth()+1).padStart(2,'0')}${String(n.getDate()).padStart(2,'0')}.${ext}`,u=URL.createObjectURL(b),f=new File([b],nm,{type:b.type});let sh=false;try{sh=!window.claude&&!!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){}
+    const d=document.createElement('div');d.id='trS';d.innerHTML=`<video controls playsinline muted loop></video><p>${fmt(b.size/1048576,1)}MB · 층 이름과 물량이 영상에 보여요. 밖에 올리기 전에 확인하세요.</p><div><button class="p" id="trSv">저장</button>${sh?'<button id="trSh">공유</button>':''}<button id="trSx">닫기</button></div>`;el.appendChild(d);const v=d.querySelector('video');v.src=u;v.play().catch(()=>{});
+    $('#trSv').onclick=()=>saveFile(nm,b);if(sh)$('#trSh').onclick=()=>navigator.share({files:[f],title:'타설물량 지어 보기'}).catch(()=>{});$('#trSx').onclick=()=>{d.remove();URL.revokeObjectURL(u)}}
+  const vis=()=>{if(document.hidden&&rec)recStop(false,'화면이 꺼지거나 다른 앱으로 넘어가서 녹화를 멈췄어요')};document.addEventListener('visibilitychange',vis);
+  $('#trRec').onclick=()=>rec?recStop(false,'녹화를 취소했어요'):recStart();
+  let cur=1;const pt=new Map();let pd=0;cv3.onpointerdown=e=>{cv3.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);pd=0};cv3.onpointermove=e=>{const p=pt.get(e.pointerId);if(!p)return;const n=[e.clientX,e.clientY];if(pt.size===1){yaw-=(n[0]-p[0])*.008;pit=Math.max(-.1,Math.min(1.5,pit+(n[1]-p[1])*.008))}pt.set(e.pointerId,n);if(pt.size===2){const [a,b]=[...pt.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)zm=Math.max(.4,Math.min(8,zm*d/pd));pd=d}};cv3.onpointerup=cv3.onpointercancel=e=>{pt.delete(e.pointerId);pd=0};cv3.onwheel=e=>{e.preventDefault();zm=Math.max(.4,Math.min(8,zm*(e.deltaY<0?1.12:1/1.12)))};
+  const seek=v=>{sel=null;selF=null;t=Math.max(0,Math.min(END,v));state()};const bar=$('#trB');const at=e=>{const r=bar.getBoundingClientRect();seek((e.clientX-r.left)/r.width*END)};bar.onpointerdown=e=>{bar.setPointerCapture(e.pointerId);play=false;at(e)};bar.onpointermove=e=>{if(e.buttons)at(e)};bar.onkeydown=e=>{if(e.key==='ArrowRight')seek(t+2);if(e.key==='ArrowLeft')seek(t-2)};
+  $('#trPl').onclick=()=>{if(!play&&t>=END)seek(0);sel=null;selF=null;play=!play;state()};$$('#trK button').forEach((b,i)=>b.onclick=()=>{play=false;seek(i===0?CH[1].s-.01:CH[i].s)});
+  const close=()=>{if(rec)recStop(false);document.removeEventListener('visibilitychange',vis);cancelAnimationFrame(raf);M.forEach(o=>{o.m.geometry.dispose();o.m.material.dispose()});gl.dispose();el.remove();trOpen=null;if(demo)S=real};$('#trX').onclick=close;
+  t=0;play=!calm;if(calm)t=CH[1].s-.01;state();window.__tr={seek,CH,IS,fl,tot,END,pause:()=>{play=false}};raf=requestAnimationFrame(frame)}
+
+$('#bTr').onclick=()=>openTour(!S.shapes.length);$('#bDemo').onclick=()=>openTour(true);
 /* ---------- 시작 ---------- */
 (async()=>{try{if(typeof pdfjsLib!=='undefined')pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}
   await openDB();const st=await idbGet('state2');
