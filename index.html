@@ -140,7 +140,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.13.1';
+const APP_VER='3.13.3';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -809,21 +809,27 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   // 수벽: 같은 벽 줄에서 문·개구부로 끊긴 곳(0.6~3m) 위의 벽 — 개구부 높이 2200 기준
   // 벽 길이 = 중심선 사이 거리: 벽 끝을 직각으로 만나는 벽의 중심선까지 늘림
   // 해당 층 일람표만 쓰기: 이 층에 없는 부호는 바로 옆 층 값(확인 필요)만 허용, 먼 층 값은 빼고 '일람표에 없는 부호'로
-  let flW=0,flD=0;const flDrop=new Set();{const r=sheetFloor(sh);const fd=(a,b)=>((a<0&&b>0)||(a>0&&b<0))?Math.abs(a-b)-1:Math.abs(a-b);if(r!=null&&S.set.floorStrict!==false){for(const x of [...made]){if(!x.code||x.bOv||x.t==='단차')continue;const k=codeKey(x.code);const ls=S.lib.filter(l=>codeKey(l.code)===k);if(!ls.length)continue;
-      const here=ls.filter(l=>floorScore(l.code,r)>0);if(here.length){if(!here.some(l=>l.code===x.code))x.code=pickFloor(here,r).code;continue}const tagged=ls.filter(l=>/\(/.test(l.code));if(tagged.length<ls.length)continue;
-      let bd=1e9,bl=null;for(const l of tagged){const m=l.code.match(/\(([^)]*)\)/);for(const part of m[1].split(','))for(const q of part.split('~')){const f=fRank(q.trim());if(f!=null&&fd(f,r)<bd){bd=fd(f,r);bl=l}}}
-      if(bl&&bd<=1){if(x.code!==bl.code)x.code=bl.code;if(!x.unk){x.unk=1;x.why=(x.why||'')+` · 이 층 일람표에 ${k}가 없어 바로 옆 층 값(${bl.code}) 사용 — 확인 필요`}flW++}
-      else{S.shapes=S.shapes.filter(y=>y!==x);made.splice(made.indexOf(x),1);const key=`${k} · ${floorLabel(sh)} 일람표에 없음`;S.qUnk=S.qUnk||{};S.qUnk[key]=(S.qUnk[key]||0)+1;flDrop.add(k);flD++}}}}
+  let flW=0,flD=0;const flDrop=new Set();{const r=sheetFloor(sh);if(r!=null&&S.set.floorStrict!==false){for(const x of [...made]){if(!x.code||x.bOv||x.t==='단차'||x.t==='H빔공극')continue;const k=codeKey(x.code);if(!S.lib.some(l=>codeKey(l.code)===k))continue;const fp=floorPick(x.code,r);
+      if(fp&&!fp.near){x.code=fp.code;continue}if(fp&&fp.near){x.code=fp.code;if(!x.unk){x.unk=1;x.why=(x.why||'')+` · 이 층 일람표에 ${k}가 없어 바로 옆 층 값(${fp.code}) 사용 — 확인 필요`}flW++;continue}
+      S.shapes=S.shapes.filter(y=>y!==x);made.splice(made.indexOf(x),1);const key=`${k} · ${floorLabel(sh)} 일람표에 없음`;S.qUnk=S.qUnk||{};S.qUnk[key]=(S.qUnk[key]||0)+1;flDrop.add(k);flD++}}}
+  const wT0=x=>+((libOf(x.code)||{}).T||(libOf(x.code)||{}).B||(x.t==='보'?400:200));
   // 빠진 벽 채우기: 노란 벽선 두 줄(간격 = 영역 안 벽 부호 두께)이 있는데 아무 벽도 없는 곳
   let rescN=0;if(S.set.derived!==false&&S.set.rescue!==false&&segs&&segs.length){const lw=H_.filter(h=>h.l.type==='벽체'&&(+h.l.T||+h.l.B));const thk=[...new Set(lw.map(h=>+h.l.T||+h.l.B))];
     if(thk.length){const Ls=segs.filter(q=>(q.y||!yOnly)&&Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])*mmpx>800).map(q=>{const dx=q[1][0]-q[0][0],dy=q[1][1]-q[0][1],L=Math.hypot(dx,dy);return {a:q[0],b:q[1],ux:dx/L,uy:dy/L,L}});const found=[];
-      const covered=(p,T)=>made.some(x=>(x.t==='벽체'||x.t==='보')&&x.pts.length>=2&&segD(p,x.pts[0],x.pts[x.pts.length-1])*mmpx<T/2+80);
+      const covered=(p,T)=>made.some(x=>(x.t==='벽체'||x.t==='보')&&x.pts.length>=2&&segD(p,x.pts[0],x.pts[x.pts.length-1])*mmpx<T/2+wT0(x)/2+60);
       for(let i=0;i<Ls.length;i++)for(let j=i+1;j<Ls.length;j++){const A=Ls[i],B=Ls[j];if(Math.abs(A.ux*B.uy-A.uy*B.ux)>0.02)continue;const sd=(B.a[0]-A.a[0])*-A.uy+(B.a[1]-A.a[1])*A.ux;const off=Math.abs(sd)*mmpx;const T=thk.find(t=>Math.abs(t-off)<=25);if(!T)continue;
         let t0=(B.a[0]-A.a[0])*A.ux+(B.a[1]-A.a[1])*A.uy,t1=(B.b[0]-A.a[0])*A.ux+(B.b[1]-A.a[1])*A.uy;const lo=Math.max(0,Math.min(t0,t1)),hi=Math.min(A.L,Math.max(t0,t1));if((hi-lo)*mmpx<800)continue;
         const sg=Math.sign(sd),h2=off/2/mmpx*sg;const P_=t=>[A.a[0]+A.ux*t-A.uy*h2,A.a[1]+A.uy*t+A.ux*h2];const p0=P_(lo),p1=P_(hi);if(!inPoly(p0,P)&&!inPoly(p1,P))continue;
         let cv=0;for(let k=0;k<7;k++){const q=P_(lo+(hi-lo)*(k+.5)/7);if(covered(q,T))cv++}if(cv>2)continue;if(found.some(f=>segD([(p0[0]+p1[0])/2,(p0[1]+p1[1])/2],f[0],f[1])*mmpx<T))continue;
         const mid=[(p0[0]+p1[0])/2,(p0[1]+p1[1])/2];let bh=null;for(const h of lw)if((+h.l.T||+h.l.B)===T)for(const q of h.pts){const d=Math.hypot(q[0]-mid[0],q[1]-mid[1])*mmpx;if(!bh||d<bh.d)bh={d,h}}if(!bh||bh.d>12000)continue;
-        const pts=clipPoly([p0,p1],P);if(!pts)continue;found.push(pts);add({t:'벽체',pts,code:bh.h.l.code,h:H,unk:1,why:`빠진 벽 채움 — 벽선 두 줄(간격 ${Math.round(off)}mm = 두께 ${T})이 있는데 벽이 없어서 넣음 · 부호는 같은 두께의 가까운 부호 ${codeKey(bh.h.l.code)}(${(bh.d/1000).toFixed(1)}m)`});rescN++}}}
+        const fpk=sheetFloor(sh)!=null&&S.set.floorStrict!==false?floorPick(bh.h.l.code,sheetFloor(sh)):{code:bh.h.l.code};if(!fpk)continue;const pts=clipPoly([p0,p1],P);if(!pts)continue;found.push(pts);add({t:'벽체',pts,code:fpk.code,h:H,unk:1,why:`빠진 벽 채움${fpk.near?' (바로 옆 층 일람값)':''} — 벽선 두 줄(간격 ${Math.round(off)}mm = 두께 ${T})이 있는데 벽이 없어서 넣음 · 부호는 같은 두께의 가까운 부호 ${codeKey(bh.h.l.code)}(${(bh.d/1000).toFixed(1)}m)`});rescN++}}}
+  // 겹친 벽 정리: 평행하고 몸통이 겹치는 벽이 길이의 절반 넘게 겹치면 하나만 남김
+  let dupN=0;{const ws=made.filter(x=>x.t==='벽체'&&!x.su&&x.pts.length===2);const gone=new Set();const rank=x=>(String(x.why||'').startsWith('빠진 벽')?0:x.unk?1:2);
+    for(let i=0;i<ws.length;i++)for(let j=i+1;j<ws.length;j++){const a=ws[i],b=ws[j];if(gone.has(a)||gone.has(b))continue;const [a0,a1]=a.pts,[b0,b1]=b.pts;const ax=a1[0]-a0[0],ay=a1[1]-a0[1],La=Math.hypot(ax,ay),bx=b1[0]-b0[0],by=b1[1]-b0[1],Lb=Math.hypot(bx,by);if(!La||!Lb)continue;
+      const ux=ax/La,uy=ay/La;if(Math.abs(ux*by/Lb-uy*bx/Lb)>0.03)continue;const d=Math.abs(((b0[0]+b1[0])/2-a0[0])*-uy+((b0[1]+b1[1])/2-a0[1])*ux)*mmpx;if(d>=(wT0(a)+wT0(b))/2-20)continue;
+      let t0=(b0[0]-a0[0])*ux+(b0[1]-a0[1])*uy,t1=(b1[0]-a0[0])*ux+(b1[1]-a0[1])*uy;if(t0>t1)[t0,t1]=[t1,t0];const ov=Math.min(La,t1)-Math.max(0,t0);if(ov<0.5*Math.min(La,Lb))continue;
+      const drop=rank(a)!==rank(b)?(rank(a)<rank(b)?a:b):(La<Lb?a:b);gone.add(drop)}
+    for(const g of gone){S.shapes=S.shapes.filter(y=>y!==g);made.splice(made.indexOf(g),1);dupN++}}
   let clN=0;if(S.set.derived!==false&&S.set.cline!==false){const ws=made.filter(x=>x.t==='벽체'&&x.pts.length===2&&!x.su);const Tf=x=>+((libOf(x.code)||{}).T||(libOf(x.code)||{}).B||200);
     for(const a of ws){const A=segInfo(a.pts);for(const k of [0,1]){const E=a.pts[k];const sg=k?1:-1;const ux=A.ux*sg,uy=A.uy*sg;let best=null;
         for(const b of ws){if(b===a)continue;const B=segInfo(b.pts);const cr=ux*B.uy-uy*B.ux;if(Math.abs(cr)<0.85)continue;
@@ -971,6 +977,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
     ${chainB?`<p class="note">보 <b>${chainB}곳</b>을 보 부호 옆 벽 줄 위에 놓았어요 (그 칸 양쪽 벽 중심선까지).</p>`:''}
     ${flD?`<p class="note">이 층 일람표에 없는 부호 <b>${[...flDrop].join(', ')}</b>는 다른 층 값을 쓰지 않고 뺐어요 (${flD}곳 · [확인할 것]에 있어요).</p>`:''}${flW?`<p class="note">이 층 일람표에 없어 바로 옆 층 값으로 계산한 부재 ${flW}곳은 점선이에요.</p>`:''}
     ${made.some(x=>x.t==='슬래브')?`<div style="margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="note" style="flex:1">슬래브에서 기둥 공제 (기둥마다 1m×1m): <b>${S.set.colDed===false?'안 함':'함'}</b></span><button class="btn sm" data-re="cd">${S.set.colDed===false?'공제하고 다시 계산':'공제 안 하고 다시 계산'}</button></div>`:''}
+    ${dupN?`<p class="note">같은 자리에 겹쳐 잡힌 벽 <b>${dupN}곳</b>은 하나만 남기고 뺐어요.</p>`:''}
     ${rescN?`<p class="note">도면에 벽선은 있는데 빠져 있던 벽 <b>${rescN}곳</b>을 채웠어요 (점선, 같은 두께의 가까운 부호).</p>`:''}
     ${clN?`<p class="note">벽 길이는 <b>중심선 사이 거리</b>로 계산했어요 (벽 끝 ${clN}곳을 만나는 벽의 중심선까지 늘림).</p>`:''}
     ${suN?(()=>{const k=made.filter(x=>x.su&&S.shapes.includes(x)).length;return `<p class="note">문·개구부 ${suN}곳을 찾았어요 (개구부 높이 ${OPEN_H}mm 기준). 수벽 <b>${k}곳</b>을 넣었어요${suN-k?` (${suN-k}곳은 위에 보가 있어 보가 수벽 자리를 채워요)`:''}.</p>`})():''}
@@ -1165,6 +1172,13 @@ function clipByConvex(subj,clip){// Sutherland–Hodgman (clip는 볼록)
   let out=subj;const ccw=polyArea(clip)>0;for(let i=0;i<clip.length;i++){const A=clip[i],B=clip[(i+1)%clip.length];const inside=p=>{const c=(B[0]-A[0])*(p[1]-A[1])-(B[1]-A[1])*(p[0]-A[0]);return ccw?c>=0:c<=0};const X=(p,q)=>{const a1=B[1]-A[1],b1=A[0]-B[0],c1=a1*A[0]+b1*A[1],a2=q[1]-p[1],b2=p[0]-q[0],c2=a2*p[0]+b2*p[1],d=a1*b2-a2*b1;return d?[(b2*c1-b1*c2)/d,(a1*c2-a2*c1)/d]:q};
     const inp=out;out=[];for(let j=0;j<inp.length;j++){const p=inp[j],q=inp[(j+1)%inp.length];const pi=inside(p),qi=inside(q);if(pi&&qi)out.push(q);else if(pi&&!qi)out.push(X(p,q));else if(!pi&&qi){out.push(X(p,q));out.push(q)}}if(!out.length)break}return out}
 
+let TOPC=null;function topFloor(){if(TOPC&&TOPC.n===S.lib.length)return TOPC.v;let v=1;for(const l of S.lib){const m=String(l.code).match(/\(([^)]*)\)/);if(!m)continue;for(const q of m[1].split(/[,~]/)){const f=fRank(q.trim());if(f!=null&&f>0&&f<100)v=Math.max(v,f)}}TOPC={n:S.lib.length,v};return v}
+function fNorm(f){if(f==null)return null;if(f>=200)return topFloor()+20;if(f>=100)return topFloor()+(f-100);return f}
+function fDist(a,b){a=fNorm(a);b=fNorm(b);return ((a<0&&b>0)||(a>0&&b<0))?Math.abs(a-b)-1:Math.abs(a-b)}
+/* 그 층 일람표 부호 고르기: 있으면 그대로, 바로 옆 층만 있으면 near, 먼 층만 있으면 null */
+function floorPick(code,r){const k=codeKey(code);const ls=S.lib.filter(l=>codeKey(l.code)===k);if(!ls.length||r==null)return {code};const here=ls.filter(l=>floorScore(l.code,r)>0);if(here.length)return {code:pickFloor(here,r).code};
+  const un=ls.find(l=>!/\(/.test(l.code));if(un)return {code:un.code};let bd=1e9,bl=null;for(const l of ls){const m=l.code.match(/\(([^)]*)\)/);for(const part of m[1].split(','))for(const q of part.split('~')){const f=fRank(q.trim());if(f!=null&&fDist(f,r)<bd){bd=fDist(f,r);bl=l}}}
+  return bl&&bd<=1?{code:bl.code,near:true}:null}
 function parseSL(t){const m=String(t).replace(/\s/g,'').match(/^SL([+\-±])?([\d,]+)$/i);if(!m)return null;const v=+m[2].replace(/,/g,'');return m[1]==='-'?-v:v}
 function fmtSL(v){return v===0?'SL±0':(v>0?'SL+':'SL-')+Math.abs(v)}
 const LEGC={};async function levelLegend(sh){if(LEGC[sh.id])return LEGC[sh.id];const F=FILES[sh.fileId];const out=await cadOut(sh.fileId,F);const {x0,y1,k}=CADT[sh.id];const T=p=>[(p[0]-x0)*k,(y1-p[1])*k];
