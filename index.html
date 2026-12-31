@@ -112,7 +112,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}tr.sub td{font-weight:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.8.0';
+const APP_VER='3.9.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -514,7 +514,7 @@ function draw(){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,cv.width,cv.
   ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.z,view.z);ctx.imageSmoothingEnabled=view.z<2;ctx.drawImage(bg,0,0);const lw=2.5/view.z,fs=13/view.z;
   for(const s of S.shapes.filter(x=>x.sheetId===sh.id)){const col=COLOR[s.t],sel=s.id===popId;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=sel?lw*2:lw;
     if(s.t==='기둥'){const p=s.pts[0];ctx.beginPath();ctx.arc(p[0],p[1],(sel?9:6)/view.z,0,7);ctx.fill();ctx.strokeStyle=s.unk?'#f59e0b':'#fff';ctx.lineWidth=(s.unk?3:1.5)/view.z;ctx.stroke();continue}
-    if(s.unk)ctx.setLineDash([9/view.z,6/view.z]);ctx.beginPath();s.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(s.t==='슬래브'){ctx.closePath();ctx.globalAlpha=sel?.35:.2;ctx.fill();ctx.globalAlpha=1}ctx.stroke();ctx.setLineDash([]);
+    if(s.unk)ctx.setLineDash([9/view.z,6/view.z]);ctx.beginPath();s.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(s.t==='슬래브'){ctx.closePath();if(s.holes)for(const hp of s.holes){hp.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath()}ctx.globalAlpha=sel?.35:.2;ctx.fill('evenodd');ctx.globalAlpha=1}ctx.stroke();ctx.setLineDash([]);
     const c=calc(s);const at=s.t==='슬래브'?centroid(s.pts):[(s.pts[0][0]+s.pts[s.pts.length-1][0])/2,(s.pts[0][1]+s.pts[s.pts.length-1][1])/2];const txt=`${s.unk?'⚠?':''}${s.su?'수벽 ':''}${s.code||'?'} ${c.warn?'⚠':fmt(c.vol)+'m³'}`;
     ctx.font=`600 ${fs}px system-ui,sans-serif`;const w=ctx.measureText(txt).width;ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(at[0]-w/2-3/view.z,at[1]-fs*.85,w+6/view.z,fs*1.25);ctx.fillStyle=c.warn?'#b45309':col;ctx.fillText(txt,at[0]-w/2,at[1]+fs*.25)}
   drawMarks();drawDB();drawCmp();if(MISSP&&pickCode){ctx.strokeStyle='#f59e0b';ctx.lineWidth=3/view.z;ctx.setLineDash([6/view.z,4/view.z]);ctx.beginPath();ctx.arc(MISSP[0],MISSP[1],28/view.z,0,7);ctx.stroke();ctx.setLineDash([])}
@@ -858,14 +858,14 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   const wallTa=x=>+((libOf(x.code)||{}).T||(libOf(x.code)||{}).B||200);
   const offsetConvex=(poly,dmm)=>{const d=dmm/mmpx;const ccw=polyArea(poly)>0;const n=poly.length;const L=[];for(let i=0;i<n;i++){const A=poly[i],B=poly[(i+1)%n];const dx=B[0]-A[0],dy=B[1]-A[1],l=Math.hypot(dx,dy)||1;let nx=-dy/l,ny=dx/l;if(!ccw){nx=-nx;ny=-ny}L.push([[A[0]+nx*d,A[1]+ny*d],[B[0]+nx*d,B[1]+ny*d]])}
     const out=[];for(let i=0;i<n;i++){const [p1,p2]=L[(i+n-1)%n],[p3,p4]=L[i];const a1=p2[1]-p1[1],b1=p1[0]-p2[0],c1=a1*p1[0]+b1*p1[1],a2=p4[1]-p3[1],b2=p3[0]-p4[0],c2=a2*p3[0]+b2*p3[1],dt=a1*b2-a2*b1;out.push(Math.abs(dt)<1e-9?p3:[(b2*c1-b1*c2)/dt,(a1*c2-a2*c1)/dt])}return out};
-  if(slab&&S.set.slabAuto!==false){const wl=made.filter(x=>x.t==='벽체'&&!x.su);const wp=[];for(const x of wl)for(const p of x.pts)if(inPoly(p,P))wp.push(p);
-    if(wp.length>=6){const hl=hull(wp);const Ts=wl.map(wallTa).sort((a,b)=>a-b);const Tm=Ts[Ts.length>>1]||200;
-      const inner=clipByConvex(P.map(p=>[...p]),offsetConvex(hl,Tm/2));const outerRing=offsetConvex(hl,-Tm/2);coreHullOuter=outerRing;const outer=clipByConvex(P.map(p=>[...p]),outerRing);
-      if(inner.length>=3&&Math.abs(polyArea(inner))>Math.abs(polyArea(P))*0.03){
-        const sls=H_.filter(h=>h.l.type==='슬래브');const cnt=(inside)=>{let best=null;for(const h of sls){const n=h.pts.filter(p=>inPoly(p,hl)===inside).length;if(n&&(!best||n>best.n))best={n,h}}return best};
-        const ci=cnt(true),co=cnt(false);const outA=Math.abs(polyArea(P))-Math.abs(polyArea(outer));
-        slab.pts=inner;slabAuto=true;if(ci)slab.code=ci.h.l.code;slab.core=1;slab.why=`코어 안 슬래브 — 벽 안쪽 면(내경)으로 둘러싼 영역(자동)${ci?` · 코어 안 슬래브 부호 ${codeKey(ci.h.l.code)}`:''}`;
-        if(outA*mmpx*mmpx/1e6>2&&S.set.coreSplit!==false){const oc=co?co.h.l.code:(made.find(x=>x.t==='슬래브')||{}).code;add({t:'슬래브',pts:P.map(p=>[...p]),code:oc,h:0,ded:Math.round(Math.abs(polyArea(outer))*mmpx*mmpx/1e6*100)/100,dedNote:'코어(벽 바깥 면까지) 면적 뺌',why:`코어 밖 슬래브 — 찍은 영역에서 코어 바깥 면까지를 뺀 면적${co?` · 코어 밖 슬래브 부호 ${codeKey(co.h.l.code)}`:''}`});coreSplit=true}}}}
+  if(slab&&S.set.slabAuto!==false){const wl=made.filter(x=>x.t==='벽체'&&!x.su);const Ts=wl.map(wallTa).sort((a,b)=>a-b);const Tm=Ts[Ts.length>>1]||200;
+    const sls=H_.filter(h=>h.l.type==='슬래브');const cnt=(inside)=>{let best=null;for(const h of sls){const n=h.pts.filter(p=>inside(p)).length;if(n&&(!best||n>best.n))best={n,h}}return best};
+    const cores=coreRegions(S.shapes.filter(x=>x.sheetId===sh.id&&(x.t==='벽체'||x.t==='보'||x.t==='기둥')&&x.pts.some(p=>inPoly(p,P))),P,mmpx,Tm);
+    if(cores&&cores.length){const inAny=p=>cores.some(c=>inPoly(p,c.outer));const ci=cnt(inAny),co=cnt(p=>!inAny(p));
+      cores.forEach((c,k)=>{const why=`코어 안 슬래브 — 벽으로 둘러싸인 칸만, 벽 안쪽 면(내경)까지(자동)${ci?` · 코어 안 슬래브 부호 ${codeKey(ci.h.l.code)}`:''}`;
+        if(k===0){slab.pts=c.inner;if(ci)slab.code=ci.h.l.code;slab.core=1;slab.why=why}else add({t:'슬래브',pts:c.inner,code:ci?ci.h.l.code:slab.code,h:0,core:1,why})});
+      slabAuto=true;coreHullOuter=cores[0].outer;const inA=cores.reduce((a,c)=>a+c.areaInP,0);const outA=Math.abs(polyArea(P))*mmpx*mmpx/1e6-inA;
+      if(outA>2&&S.set.coreSplit!==false){const oc=co?co.h.l.code:slab.code;add({t:'슬래브',pts:P.map(p=>[...p]),holes:cores.map(c=>c.outer),code:oc,h:0,ded:Math.round(inA*100)/100,dedNote:'코어(벽 바깥 면까지) 면적 뺌',why:`코어 밖 슬래브 — 찍은 영역에서 코어(벽 바깥 면까지)를 뺀 면적${co?` · 코어 밖 슬래브 부호 ${codeKey(co.h.l.code)}`:''}`});coreSplit=true}}}
   // 지하층 코어 둘레: 철골 보·거더가 벽에 반쪽 묻히는 물량 (보 폭 ½ × 춤 × 벽과 맞물리는 둘레)
   let hbL=0;const HB=S.set.halfBeam||{B:500,H:600};if(slabAuto&&HB.on!==false&&(sheetFloor(sh)??0)<0&&(!LC||LC.last)&&coreHullOuter){const ring=coreHullOuter;const seg=[];for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(inPoly(m,P)&&inPoly(a,P)&&inPoly(b,P)){hbL+=Math.hypot(b[0]-a[0],b[1]-a[1]);seg.push(a,b)}}
     if(hbL*mmpx>1000){const pts=ring.concat([ring[0]]);add({t:'보',pts,code:`코어둘레 반쪽보 ${HB.B}×${HB.H}`,bOv:Math.round(HB.B/2),hOv:HB.H,h:0,unk:0,why:`지하 ${LC?LC.i+'차 ':''}코어 둘레(벽 바깥 면) ${fmt(hbL*mmpx/1000)}m에 철골 보·거더(${HB.B}×${HB.H})가 반쪽 묻히는 물량 = 둘레 × ${HB.B/2} × ${HB.H}`})}}
@@ -873,7 +873,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   if(coreSlab&&segs&&S.set.stairs!==false){const sp=coreSlab.pts;const stc=S.lib.find(l=>l.type==='계단'&&H_.some(h=>h.l.code===l.code))||S.lib.find(l=>l.type==='계단'&&/^SS1$/i.test(codeKey(l.code)))||S.lib.find(l=>l.type==='계단');
     if(stc)for(const st of stairsFind(segsAll||segs,sp,mmpx)){add({t:'계단',pts:st.poly,code:stc.code,h:0,unk:H_.some(h=>h.l.code===stc.code)?0:1,why:`계단 표시(대각선 ${st.n}개)를 둘러싼 영역 ${fmt(st.area)}㎡ · 챌면 ${S.set.stairR||170} · 디딤면 ${S.set.stairG||280} 기준${H_.some(h=>h.l.code===stc.code)?'':' · 계단 부호가 없어 '+codeKey(stc.code)+'로 계산 — 확인 필요'}`});stN++;stA+=st.area}}
   for(const sl of made.filter(x=>x.t==='슬래브')){if(sl.core||!coreSplit){let wa=0;for(const x of S.shapes)if(x.sheetId===sh.id&&x.t==='벽체'&&!x.su){const l=libOf(x.code);const T=(+((l&&(l.T||l.B))||0))/1000;for(let i=1;i<x.pts.length;i++){const c=clipPoly([x.pts[i-1],x.pts[i]],sl.pts);if(c)wa+=Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])*mmpx/1000*T}}
-      const op=segs?openings(segs,sl.pts,mmpx):[];const oa=op.reduce((a,o)=>a+o,0);const sa=(sl.core||!coreSplit)?stA:0;sl.ded=Math.round((wa+oa+sa)*100)/100;sl.dedNote=`벽체 ${fmt(wa)}㎡ + X 개구부 ${op.length}곳 ${fmt(oa)}㎡${sa?` + 계단실 ${stN}곳 ${fmt(sa)}㎡`:''}`}}
+      const op=segs?openings(segs,sl.pts,mmpx):[];const oa=op.reduce((a,o)=>a+o,0);const sa=(sl===coreSlab||!coreSplit)?stA:0;sl.ded=Math.round((wa+oa+sa)*100)/100;sl.dedNote=`벽체 ${fmt(wa)}㎡ + X 개구부 ${op.length}곳 ${fmt(oa)}㎡${sa?` + 계단실 ${stN}곳 ${fmt(sa)}㎡`:''}`}}
   let apk={ok:0,del:0};if(S.set.autoPick!==false){const mine=new Set(made);apk=autoPick(x=>mine.has(x))}S.lastPick=apk;
   busy(null);save();renderAll();
   const rows=new Map();for(const x of made){const c=calc(x);const r=rows.get(x.code)||{t:x.t,n:0,q:0,v:0,ids:[],unk:0};r.n++;r.q+=c.q;r.v+=c.vol;r.ids.push(x.id);if(x.unk)r.unk++;rows.set(x.code,r)}
@@ -946,7 +946,7 @@ function v3Build(list,area){const P=[];let top=0,slT=0;const L_=s=>libOf(s.code)
       P.push({b:[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]],z0,z1:z0+h,t:s.t,code:s.code,unk:s.unk,lift:s.lift,su:s.su,vol:i===1?vol:0})}}
     else if(s.t==='기둥'){const B=+l.B||600,H=+l.H||B,h=+s.h||3000;top=Math.max(top,z0+h);const c=M(s.pts[0]);P.push({b:[[c[0]-B/2,c[1]-H/2],[c[0]+B/2,c[1]-H/2],[c[0]+B/2,c[1]+H/2],[c[0]-B/2,c[1]+H/2]],z0,z1:z0+h,t:s.t,code:s.code,lift:s.lift,vol})}}
   top=top||3000;
-  for(const s of list){if(s.t!=='슬래브')continue;const k=(sheetOf(s)||{}).scale||1;const T=+L_(s).T||200;slT=Math.max(slT,T);P.push({b:s.pts.map(p=>[p[0]*k,-p[1]*k]),z0:top,z1:top+T,t:s.t,code:s.code,lift:s.lift,vol:calc(s).vol})}
+  for(const s of list){if(s.t!=='슬래브')continue;const k=(sheetOf(s)||{}).scale||1;const T=+L_(s).T||200;slT=Math.max(slT,T);P.push({b:s.pts.map(p=>[p[0]*k,-p[1]*k]),hb:s.holes?s.holes.map(h=>h.map(p=>[p[0]*k,-p[1]*k])):null,z0:top,z1:top+T,t:s.t,code:s.code,lift:s.lift,vol:calc(s).vol})}
   for(const s of list){if(s.t!=='계단')continue;const k=(sheetOf(s)||{}).scale||1;const v=calc(s);const te=v.q?v.vol/v.q*1000:200;P.push({b:s.pts.map(p=>[p[0]*k,-p[1]*k]),z0:top+slT-te,z1:top+slT,t:s.t,code:s.code,lift:s.lift,vol:v.vol})}
   for(const s of list){if(s.t!=='보')continue;const k=(sheetOf(s)||{}).scale||1;const l=L_(s);const B=+l.B||400,H=+l.H||600;const z1=top+slT;const M=p=>[p[0]*k,-p[1]*k];
     for(let i=1;i<s.pts.length;i++){const a=M(s.pts[i-1]),b=M(s.pts[i]);const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const nx=-(b[1]-a[1])/L*B/2,ny=(b[0]-a[0])/L*B/2;
@@ -973,11 +973,11 @@ function view3D(list,area,title){list=list.filter(s=>s.pts&&s.pts.length);if(!li
     const pj=(x,y,z)=>{x-=cx0;y-=cy0;z-=zmax/2;const x1=x*cy-y*sy,y1=x*sy+y*cy;return [W/2+x1*s,H/2-(z*cp+y1*sp)*s,-y1*cp+z*sp]};
     if(ground){g.beginPath();ground.forEach((q,i)=>{const a=pj(q[0],q[1],0);i?g.lineTo(a[0],a[1]):g.moveTo(a[0],a[1])});g.closePath();g.fillStyle='rgba(124,58,237,0.06)';g.fill();g.setLineDash([6,4]);g.strokeStyle='#7c3aed';g.stroke();g.setLineDash([])}
     const F=[];for(const p of P){if(!on(p))continue;const n=p.b.length;const li=p.lift?lifts.indexOf(p.lift):0;const col=p.su?'#f59e0b':li>0?mix(COLOR[p.t]||'#64748b',li):(COLOR[p.t]||'#64748b');const al=p.t==='슬래브'?0.55:0.95;
-      const add=(pts,nrm)=>{const q=pts.map(v=>pj(...v));const d=q.reduce((a,v)=>a+v[2],0)/q.length;const f=0.5+0.5*Math.max(0,nrm[0]*L[0]+nrm[1]*L[1]+nrm[2]*L[2]);F.push({q,d,fill:shade(col,f),al,unk:p.unk})};
-      add(p.b.map(v=>[v[0],v[1],p.z1]),[0,0,1]);add(p.b.map(v=>[v[0],v[1],p.z0]),[0,0,-1]);
+      const add=(pts,nrm,hz)=>{const q=pts.map(v=>pj(...v));const d=q.reduce((a,v)=>a+v[2],0)/q.length;const f=0.5+0.5*Math.max(0,nrm[0]*L[0]+nrm[1]*L[1]+nrm[2]*L[2]);F.push({q,d,fill:shade(col,f),al,unk:p.unk,hq:hz!=null&&p.hb?p.hb.map(h=>h.map(v=>pj(v[0],v[1],hz))):null})};
+      add(p.b.map(v=>[v[0],v[1],p.z1]),[0,0,1],p.z1);add(p.b.map(v=>[v[0],v[1],p.z0]),[0,0,-1],p.z0);
       let ar=0;for(let i=0;i<n;i++){const a=p.b[i],b=p.b[(i+1)%n];ar+=(b[0]-a[0])*(b[1]+a[1])}const o=ar>0?1:-1;
       for(let i=0;i<n;i++){const a=p.b[i],b=p.b[(i+1)%n];const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;add([[a[0],a[1],p.z0],[b[0],b[1],p.z0],[b[0],b[1],p.z1],[a[0],a[1],p.z1]],[-dy/l*o,dx/l*o,0])}}
-    F.sort((a,b)=>a.d-b.d);for(const f of F){g.beginPath();f.q.forEach((v,i)=>i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]));g.closePath();g.globalAlpha=f.al;g.fillStyle=f.fill;g.fill();g.globalAlpha=1;g.lineWidth=0.6;g.strokeStyle='rgba(15,23,42,0.35)';if(f.unk)g.setLineDash([4,3]);g.stroke();g.setLineDash([])}
+    F.sort((a,b)=>a.d-b.d);for(const f of F){g.beginPath();f.q.forEach((v,i)=>i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]));g.closePath();if(f.hq)for(const h of f.hq){h.forEach((v,i)=>i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]));g.closePath()}g.globalAlpha=f.al;g.fillStyle=f.fill;g.fill('evenodd');g.globalAlpha=1;g.lineWidth=0.6;g.strokeStyle='rgba(15,23,42,0.35)';if(f.unk)g.setLineDash([4,3]);g.stroke();g.setLineDash([])}
     if(labels){g.font='bold 12px sans-serif';g.textAlign='center';const seen=new Set();for(const p of P){if(!on(p))continue;const c=p.b.reduce((a,v)=>[a[0]+v[0]/p.b.length,a[1]+v[1]/p.b.length],[0,0]);const q=pj(c[0],c[1],p.z1);const key=p.code+'|'+Math.round(q[0]/30)+'|'+Math.round(q[1]/30);if(seen.has(key))continue;seen.add(key);
       const t=(p.su?'수벽 ':'')+codeKey(p.code)+(p.lift&&lifts.length>1?' '+p.lift:'');const w=g.measureText(t).width+8;g.fillStyle='rgba(255,255,255,0.85)';g.fillRect(q[0]-w/2,q[1]-16,w,16);g.fillStyle=COLOR[p.t]||'#111';g.fillText(t,q[0],q[1]-4)}}}
   const pts=new Map();let last=null,pd=0;
@@ -1080,6 +1080,38 @@ function hull(pts){const p=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);if(p.le
 function clipByConvex(subj,clip){// Sutherland–Hodgman (clip는 볼록)
   let out=subj;const ccw=polyArea(clip)>0;for(let i=0;i<clip.length;i++){const A=clip[i],B=clip[(i+1)%clip.length];const inside=p=>{const c=(B[0]-A[0])*(p[1]-A[1])-(B[1]-A[1])*(p[0]-A[0]);return ccw?c>=0:c<=0};const X=(p,q)=>{const a1=B[1]-A[1],b1=A[0]-B[0],c1=a1*A[0]+b1*A[1],a2=q[1]-p[1],b2=p[0]-q[0],c2=a2*p[0]+b2*p[1],d=a1*b2-a2*b1;return d?[(b2*c1-b1*c2)/d,(a1*c2-a2*c1)/d]:q};
     const inp=out;out=[];for(let j=0;j<inp.length;j++){const p=inp[j],q=inp[(j+1)%inp.length];const pi=inside(p),qi=inside(q);if(pi&&qi)out.push(q);else if(pi&&!qi)out.push(X(p,q));else if(!pi&&qi){out.push(X(p,q));out.push(q)}}if(!out.length)break}return out}
+
+/* 벽·보·기둥으로 실제로 둘러싸인 코어 영역 찾기 (격자 + 틈 메우기) */
+function coreRegions(shapes,P,mmpx,Tm){if(!shapes.length)return null;
+  const ws=shapes.filter(x=>x.pts.length>=2);let hs=new Float64Array(90);for(const x of ws)if(x.t!=='기둥')for(let i=0;i+1<x.pts.length;i++){const a=x.pts[i],b=x.pts[i+1];const L=Math.hypot(b[0]-a[0],b[1]-a[1]);let d=Math.round(((Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI)%90+90)%90)%90;hs[d]+=L}
+  let th=0;for(let d=1;d<90;d++)if(hs[d]>hs[th])th=d;const t=th*Math.PI/180,cs=Math.cos(t),sn=Math.sin(t);
+  const toU=p=>[(p[0]*cs+p[1]*sn)*mmpx,(-p[0]*sn+p[1]*cs)*mmpx],toP=q=>[(q[0]*cs-q[1]*sn)/mmpx,(q[0]*sn+q[1]*cs)/mmpx];
+  const Pu=P.map(toU);let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;const ext=q=>{x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])};Pu.forEach(ext);
+  const segs=[];for(const x of ws){const l=libOf(x.code)||{};const w=x.t==='보'?(+(x.bOv||l.B)||400):(+l.T||+l.B||200);const U=x.pts.map(toU);U.forEach(ext);if(x.t==='기둥'||x.pts.length>2&&x.t!=='보'&&Math.abs(polyArea(x.pts))>0&&x.t==='기둥')segs.push({poly:U});else for(let i=0;i+1<U.length;i++)segs.push({a:U[i],b:U[i+1],w})}
+  const M=3000;x0-=M;y0-=M;x1+=M;y1+=M;let c=Math.max(50,Math.sqrt((x1-x0)*(y1-y0)/2.5e6));const nx=Math.ceil((x1-x0)/c),ny=Math.ceil((y1-y0)/c),N=nx*ny;
+  const W=new Uint8Array(N);
+  for(const g of segs){if(g.poly){const xs=g.poly.map(q=>q[0]),ys=g.poly.map(q=>q[1]);for(let j=Math.max(0,((Math.min(...ys)-y0)/c)|0);j<=Math.min(ny-1,((Math.max(...ys)-y0)/c)|0);j++)for(let i=Math.max(0,((Math.min(...xs)-x0)/c)|0);i<=Math.min(nx-1,((Math.max(...xs)-x0)/c)|0);i++)if(inPoly([x0+(i+.5)*c,y0+(j+.5)*c],g.poly))W[j*nx+i]=1;continue}
+    const {a,b,w}=g,hw=w/2+c*0.5;const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;
+    for(let j=Math.max(0,((Math.min(a[1],b[1])-hw-y0)/c)|0);j<=Math.min(ny-1,((Math.max(a[1],b[1])+hw-y0)/c)|0);j++)for(let i=Math.max(0,((Math.min(a[0],b[0])-hw-x0)/c)|0);i<=Math.min(nx-1,((Math.max(a[0],b[0])+hw-x0)/c)|0);i++){const px=x0+(i+.5)*c,py=y0+(j+.5)*c;let tt=((px-a[0])*dx+(py-a[1])*dy)/L2;tt=Math.max(0,Math.min(1,tt));const ex=a[0]+tt*dx-px,ey=a[1]+tt*dy-py;if(ex*ex+ey*ey<=hw*hw)W[j*nx+i]=1}}
+  const dist=src=>{const D=new Float32Array(N);for(let k=0;k<N;k++)D[k]=src[k]?0:1e9;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;let v=D[k];if(i)v=Math.min(v,D[k-1]+1);if(j){v=Math.min(v,D[k-nx]+1);if(i)v=Math.min(v,D[k-nx-1]+1.414);if(i<nx-1)v=Math.min(v,D[k-nx+1]+1.414)}D[k]=v}
+    for(let j=ny-1;j>=0;j--)for(let i=nx-1;i>=0;i--){const k=j*nx+i;let v=D[k];if(i<nx-1)v=Math.min(v,D[k+1]+1);if(j<ny-1){v=Math.min(v,D[k+nx]+1);if(i<nx-1)v=Math.min(v,D[k+nx+1]+1.414);if(i)v=Math.min(v,D[k+nx-1]+1.414)}D[k]=v}return D};
+  const Dw=dist(W);const inPc=new Int8Array(N).fill(-1);const inP=k=>{if(inPc[k]<0)inPc[k]=inPoly([x0+((k%nx)+.5)*c,y0+(((k/nx)|0)+.5)*c],Pu)?1:0;return inPc[k]};
+  for(const r of [600,1000,1500]){const rc=r/c;const O=new Uint8Array(N);const q=new Int32Array(N);let h=0,tl=0;
+    for(let i=0;i<nx;i++){for(const k of [i,(ny-1)*nx+i])if(!O[k]&&Dw[k]>rc){O[k]=1;q[tl++]=k}}for(let j=0;j<ny;j++){for(const k of [j*nx,j*nx+nx-1])if(!O[k]&&Dw[k]>rc){O[k]=1;q[tl++]=k}}
+    while(h<tl){const k=q[h++],i=k%nx;for(const m of [i?k-1:-1,i<nx-1?k+1:-1,k-nx,k+nx])if(m>=0&&m<N&&!O[m]&&Dw[m]>rc){O[m]=1;q[tl++]=m}}
+    const Do=dist(O);const reg=new Uint8Array(N);for(let k=0;k<N;k++)reg[k]=Do[k]>rc?1:0;
+    const lab=new Int32Array(N);let nl=0;const comps=[];for(let k=0;k<N;k++)if(reg[k]&&!lab[k]){nl++;let a=0,ap=0;h=0;tl=0;q[tl++]=k;lab[k]=nl;const cells=[];while(h<tl){const u=q[h++];cells.push(u);a++;if(inP(u))ap++;const i=u%nx;for(const m of [i?u-1:-1,i<nx-1?u+1:-1,u-nx,u+nx])if(m>=0&&m<N&&reg[m]&&!lab[m]){lab[m]=nl;q[tl++]=m}}
+      if(ap*c*c/1e6>=8)comps.push({id:nl,cells,areaInP:ap*c*c/1e6})}
+    if(!comps.length)continue;
+    const trace=mask=>{const E=new Map();const add=(ax,ay,bx,by)=>E.set(ax+','+ay,[bx,by]);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){if(!mask(j*nx+i))continue;const f=(ii,jj)=>ii>=0&&jj>=0&&ii<nx&&jj<ny&&mask(jj*nx+ii);
+        if(!f(i,j-1))add(i,j,i+1,j);if(!f(i+1,j))add(i+1,j,i+1,j+1);if(!f(i,j+1))add(i+1,j+1,i,j+1);if(!f(i-1,j))add(i,j+1,i,j)}
+      let best=null;const seen=new Set();for(const [k0] of E){if(seen.has(k0))continue;const loop=[];let k=k0,g=0;while(!seen.has(k)&&g++<4e5){seen.add(k);const [x,y]=k.split(',').map(Number);loop.push([x,y]);const nx2=E.get(k);if(!nx2)break;k=nx2[0]+','+nx2[1]}
+        const pl=[];for(let m=0;m<loop.length;m++){const A=loop[(m+loop.length-1)%loop.length],B=loop[m],C=loop[(m+1)%loop.length];if((B[0]-A[0])*(C[1]-B[1])-(B[1]-A[1])*(C[0]-B[0])!==0)pl.push(B)}
+        const ar=Math.abs(polyArea(pl));if(pl.length>=3&&(!best||ar>best.ar))best={pl,ar}}
+      return best?best.pl.map(([i,j])=>toP([x0+i*c,y0+j*c])):null};
+    const out=[];for(const cp of comps){const outer=trace(k=>lab[k]===cp.id);const ti=rc+Tm/c*0.95;const inner=trace(k=>lab[k]===cp.id&&Do[k]>ti&&inP(k));if(outer&&inner&&Math.abs(polyArea(inner))*mmpx*mmpx/1e6>2)out.push({outer,inner,areaInP:cp.areaInP})}
+    if(out.length){out.sort((a,b)=>b.areaInP-a.areaInP);return out}}
+  return null}
 /* ---------- 확인할 것 목록 ---------- */
 function memberLike(w){return /^[A-Z]{1,4}\d+[A-Z]{0,2}\d*$/.test(w)&&TYPES.includes(codeType(w))&&!/^(S[A-Z]+|CS[A-Z]+|HS[A-Z]+|[A-Z]{1,2}S[A-Z]{0,2}[BG][A-Z]?|TRG|A[BG])\d/.test(w)&&!/\d{3,}X$/.test(w)&&!/^B\d+F/.test(w)&&!/^B\d$/.test(w)}
 function qItems(){const Q=[];for(const s of S.shapes){const c=calc(s),sh=sheetOf(s);const nm=sh?(String(sh.name).match(/S\d{2}-\d{3}/)||[floorLabel(sh)])[0]:'';
@@ -1102,16 +1134,21 @@ function recOf(s){const sh=sheetOf(s),k=sh&&sh.scale||0,w=s.why||'',l=libOf(s.co
   if(l)return{a:'ok',why:`일람표에 있는 부호 ${codeKey(s.code)}라 그대로 둬요`};
   return null}
 function autoPick(only){let ok=0,del=0;const list=S.shapes.filter(x=>x.unk&&(!only||only(x)));for(const x of list){const r=recOf(x);if(!r)continue;
-    if(r.a==='ok'){x.unk=0;x.auto={a:'ok',why:r.why};ok++}else if(r.a==='del'){x._del=1;x.auto={a:'del',why:r.why};del++}}
+    if(r.a==='ok'){x.unk=0;x.pick={a:'ok',why:r.why};ok++}else if(r.a==='del'){x._del=1;x.pick={a:'del',why:r.why};del++}}
   const gone=S.shapes.filter(x=>x._del);if(gone.length){S.autoDel=(S.autoDel||[]).concat(gone.map(x=>{const c={...x};delete c._del;return c})).slice(-500);S.shapes=S.shapes.filter(x=>!x._del)}
   return{ok,del}}
-function undoAuto(x){if(x.auto&&x.auto.a==='del'){const c={...x};delete c.auto;c.unk=1;S.shapes.push(c);S.autoDel=S.autoDel.filter(y=>y!==x)}else{x.unk=1;delete x.auto}save();renderAll()}
+function undoAuto(x){if(x.pick&&x.pick.a==='del'){const c={...x};delete c.pick;c.unk=1;S.shapes.push(c);S.autoDel=S.autoDel.filter(y=>y!==x)}else{x.unk=1;delete x.pick}save();renderAll()}
 function openQ(){const Q=qItems();save();
   for(const q of Q)q.r=q.k==='unk'?recOf(q.s):null;const nR=Q.filter(q=>q.r).length;
-  const AL=[...S.shapes.filter(x=>x.auto),...(S.autoDel||[])];
-  const alH=AL.length?`<details style="margin-top:12px"><summary style="cursor:pointer;font-size:14px"><b>앱이 추천대로 고른 것 ${AL.length}개</b> (맞음 ${AL.filter(x=>x.auto&&x.auto.a==='ok').length} · 지움 ${AL.filter(x=>!x.auto||x.auto.a==='del').length})</summary>${AL.map((x,i)=>`<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:13px">${x.auto&&x.auto.a==='ok'?'✓ 맞음':'✕ 지움'} · ${x.t} ${esc(codeKey(x.code||'?'))} — ${esc((x.auto&&x.auto.why)||'')}<br><button class="btn sm" data-au="${i}" style="margin-top:4px">되돌리기</button>${x.auto&&x.auto.a==='ok'?` <button class="btn sm" data-av="${i}">도면에서 보기</button>`:''}</div>`).join('')}</details>`:'';
-  modal(`확인할 것 ${Q.length}개`,(Q.length?`<p class="note">자동 계산에서 확실하지 않은 것들이에요. <b>추천</b>이 붙은 건 앱이 1순위로 고른 답이에요.</p>${nR?`<button class="btn acc" id="qAll" style="margin:4px 0 8px">추천대로 전부 적용 (${nR}개)</button>`:''}${Q.map((q,i)=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-size:14px">${esc(q.txt)}</div>${q.r?`<div class="note" style="margin-top:4px;color:var(--acc)"><b>추천: ${q.r.a==='ok'?'이대로 맞음':'지우기'}</b> — ${esc(q.r.why)}</div>`:q.k!=='unk'?'<div class="note" style="margin-top:4px">추천 없음 — 치수·높이 같은 숫자가 있어야 해서 직접 정해주세요</div>':''}<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+  const AL=[...S.shapes.filter(x=>x.pick),...(S.autoDel||[])];
+  const alH=AL.length?`<details style="margin-top:12px"><summary style="cursor:pointer;font-size:14px"><b>앱이 추천대로 고른 것 ${AL.length}개</b> (맞음 ${AL.filter(x=>x.pick&&x.pick.a==='ok').length} · 지움 ${AL.filter(x=>!x.pick||x.pick.a==='del').length})</summary>${AL.map((x,i)=>`<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:13px">${x.pick&&x.pick.a==='ok'?'✓ 맞음':'✕ 지움'} · ${x.t} ${esc(codeKey(x.code||'?'))} — ${esc((x.pick&&x.pick.why)||'')}<br><button class="btn sm" data-au="${i}" style="margin-top:4px">되돌리기</button>${x.pick&&x.pick.a==='ok'?` <button class="btn sm" data-av="${i}">도면에서 보기</button>`:''}</div>`).join('')}</details>`:'';
+  modal(`확인할 것 ${Q.length}개`,(Q.length?`<p class="note">자동 계산에서 확실하지 않은 것들이에요. <b>추천</b>이 붙은 건 앱이 1순위로 고른 답이에요.</p><button class="btn sm" id="qX" style="margin:0 0 6px">엑셀로 받기</button> ${nR?`<button class="btn acc" id="qAll" style="margin:4px 0 8px">추천대로 전부 적용 (${nR}개)</button>`:''}${Q.map((q,i)=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-size:14px">${esc(q.txt)}</div>${q.r?`<div class="note" style="margin-top:4px;color:var(--acc)"><b>추천: ${q.r.a==='ok'?'이대로 맞음':'지우기'}</b> — ${esc(q.r.why)}</div>`:q.k!=='unk'?'<div class="note" style="margin-top:4px">추천 없음 — 치수·높이 같은 숫자가 있어야 해서 직접 정해주세요</div>':''}<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
     ${q.s?`<button class="btn sm" data-qv="${i}">도면에서 보기</button>`:''}${q.k==='unk'?`<button class="btn sm ${q.r&&q.r.a==='ok'?'acc':''}" data-qo="${i}">이대로 맞음</button>`:''}${q.k==='code'?`<button class="btn sm" data-qa="${i}">치수 넣고 추가</button><button class="btn sm" data-qi="${i}">무시</button>`:''}${q.k==='warn'&&/두께|크기|부호/.test(calc(q.s).warn)?`<button class="btn sm" data-qa="${i}">일람표에 치수 넣기</button>`:''}${q.s?`<button class="btn sm ${q.r&&q.r.a==='del'?'acc':'dan'}" data-qd="${i}">지우기</button>`:''}</div></div>`).join('')}`:'<p>확인할 것이 없어요 👍</p>')+alH,null);
+  $('#qX').onclick=()=>{if(typeof XLSX==='undefined'){toast('엑셀 엔진을 불러오지 못했어요 (인터넷 확인)');return}const kind=q=>q.k==='code'?'일람표에 없는 부호':q.k==='unk'?'점선(추정)':(calc(q.s).warn||'');
+    const rows=Q.map((q,i)=>{const sh=q.s&&sheetOf(q.s);const c=q.s?calc(q.s):null;return{'No':i+1,'구분':kind(q),'도면':sh?((String(sh.name).match(/S\d{2}-\d{3}/)||[floorLabel(sh)])[0]):'','층':sh?floorLabel(sh):'','부재':q.s?q.s.t:codeType(q.w),'부호':q.s?codeKey(q.s.code||''):q.w,'수량':c?(q.s.t==='기둥'?1:+fmt(c.q)):'','높이(mm)':q.s?(+q.s.h||''):'','추천':q.r?(q.r.a==='ok'?'이대로 맞음':'지우기'):(q.k==='code'?'치수 넣고 추가':/높이/.test(kind(q))?'높이 넣기':'직접 확인'),'이유':q.r?q.r.why:'','내용':q.txt}});
+    const wb=XLSX.utils.book_new();const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{'내용':'확인할 것이 없어요'}]);ws['!cols']=[5,16,10,10,6,12,8,9,14,40,60].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,'확인할 것');
+    const AL2=[...S.shapes.filter(x=>x.pick),...(S.autoDel||[])];if(AL2.length){const w2=XLSX.utils.json_to_sheet(AL2.map((x,i)=>({'No':i+1,'고른 답':x.pick&&x.pick.a==='ok'?'맞음':'지움','부재':x.t,'부호':codeKey(x.code||''),'이유':(x.pick&&x.pick.why)||''})));w2['!cols']=[5,8,6,12,60].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,w2,'앱이 고른 것')}
+    XLSX.writeFile(wb,'확인할것_'+new Date().toISOString().slice(0,10)+'.xlsx')};
   if($('#qAll'))$('#qAll').onclick=()=>{const set=new Set(Q.filter(q=>q.r).map(q=>q.s));const r=autoPick(x=>set.has(x));save();renderAll();toast(`추천대로 적용: 맞음 ${r.ok}개 · 지움 ${r.del}개`);openQ()};
   $$('#mB [data-au]').forEach(b=>b.onclick=()=>{undoAuto(AL[+b.dataset.au]);openQ()});$$('#mB [data-av]').forEach(b=>b.onclick=()=>goShape(AL[+b.dataset.av]));
   const on=(a,f)=>$$(`#mB [data-${a}]`).forEach(b=>b.onclick=()=>f(Q[+b.dataset[a]]));
@@ -1183,7 +1220,7 @@ function renderSum(){if(S.set.autoPick!==false&&!S.set.pick380&&S.shapes.some(x=
    <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
    ${boqTable()}
    ${liftTable()}
-   ${(()=>{const na=S.shapes.filter(x=>x.auto).length+(S.autoDel||[]).length;return na?`<p class="note" style="margin-top:10px">✓ 앱이 추천 1순위로 <b>${na}개</b>를 골랐어요 (맞음 ${S.shapes.filter(x=>x.auto).length} · 지움 ${(S.autoDel||[]).length}). <a href="#" id="sQ3">고른 내역·되돌리기</a> · <a href="#" id="apOff">${S.set.autoPick===false?'자동 고르기 켜기':'자동 고르기 끄기'}</a></p>`:''})()}
+   ${(()=>{const na=S.shapes.filter(x=>x.pick).length+(S.autoDel||[]).length;return na?`<p class="note" style="margin-top:10px">✓ 앱이 추천 1순위로 <b>${na}개</b>를 골랐어요 (맞음 ${S.shapes.filter(x=>x.pick).length} · 지움 ${(S.autoDel||[]).length}). <a href="#" id="sQ3">고른 내역·되돌리기</a> · <a href="#" id="apOff">${S.set.autoPick===false?'자동 고르기 켜기':'자동 고르기 끄기'}</a></p>`:''})()}
    ${(()=>{const u=S.shapes.filter(x=>x.unk);if(!u.length)return '';const g={};const rs=w=>/두께|폭/.test(w)?'도면 두께·폭이 일람표와 다름':/부호가 안 붙은 보/.test(w)?'부호 없는 보 (폭으로 추정)':/기둥 단면/.test(w)?'부호 없는 기둥 (크기로 추정)':/밑의 벽/.test(w)?'보 밑 벽 (부호 추정)':/다시 찾아/.test(w)?'부호 옆 재탐색으로 잡음':'기타';
      for(const x of u){const k=rs(x.why||'');g[k]=(g[k]||0)+1}
      return `<div style="margin-top:10px;padding:10px;border:1px solid #f59e0b;border-radius:10px"><b style="color:#b45309">⚠ 남은 확인 ${u.length}개 (점선)</b><p class="note" style="margin:4px 0">못 잡은 게 아니라 <b>계산에는 이미 들어가 있어요.</b> 앱이 추정해서 넣은 거라 맞는지만 봐주세요.</p><p class="note" style="margin:4px 0">${Object.entries(g).map(([k,v])=>`${esc(k)} ${v}개`).join(' · ')}</p><button class="btn sm" id="sQ2">하나씩 확인하기</button></div>`})()}
