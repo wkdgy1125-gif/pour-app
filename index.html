@@ -140,7 +140,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.12.0';
+const APP_VER='3.12.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -698,11 +698,11 @@ function clipPoly(seg,P){let cw=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(
   for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];const n=[(b[1]-a[1])*sgn*-1,-(b[0]-a[0])*sgn*-1];const num=n[0]*(a[0]-p0[0])+n[1]*(a[1]-p0[1]);const den=n[0]*d[0]+n[1]*d[1];
     if(Math.abs(den)<1e-12){if(num<0)return null;continue}const t=num/den;if(den<0){if(t>t0)t0=t}else{if(t<t1)t1=t}if(t0>t1)return null}
   return [[p0[0]+t0*d[0],p0[1]+t0*d[1]],[p0[0]+t1*d[0],p0[1]+t1*d[1]]]}
-function openings(segs,P,mmpx){const L=segs.filter(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])*mmpx>1000);const res=[];const seen=[];
+function openings(segs,P,mmpx){const L=segs.filter(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])*mmpx>1000);const res=[];const seen=[];const polys=[];
   for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const [a,b]=L[i],[c,d]=L[j];const m1=[(a[0]+b[0])/2,(a[1]+b[1])/2],m2=[(c[0]+d[0])/2,(c[1]+d[1])/2];
     if(Math.hypot(m1[0]-m2[0],m1[1]-m2[1])*mmpx>80)continue;const l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(d[0]-c[0],d[1]-c[1]);if(Math.abs(l1-l2)>0.03*l1)continue;
-    const cr=Math.abs((b[0]-a[0])*(d[1]-c[1])-(b[1]-a[1])*(d[0]-c[0]));if(cr<0.2*l1*l2)continue;if(!inPoly(m1,P))continue;if(seen.some(q=>Math.hypot(q[0]-m1[0],q[1]-m1[1])*mmpx<300))continue;seen.push(m1);
-    res.push(0.5*cr*mmpx*mmpx/1e6)}return res}
+    const cr=Math.abs((b[0]-a[0])*(d[1]-c[1])-(b[1]-a[1])*(d[0]-c[0]));if(cr<0.2*l1*l2)continue;if(!inPoly(m1,P))continue;if(seen.some(q=>Math.hypot(q[0]-m1[0],q[1]-m1[1])*mmpx<300))continue;{const s1=Math.hypot(c[0]-a[0],c[1]-a[1])*mmpx,s2=Math.hypot(b[0]-c[0],b[1]-c[1])*mmpx;if(Math.min(s1,s2)<500)continue}seen.push(m1);
+    res.push(0.5*cr*mmpx*mmpx/1e6);polys.push([a,c,b,d].map(p=>[...p]))}res.polys=polys;return res}
 const codeKey=c=>String(c).replace(/\s*\(.*\)\s*$/,'').toUpperCase().replace(/\s+/g,'');
 function labD(h,i,a,b){const p=h.pts[i];const d=segD(p,a,b);const r=(h.rots||[])[i];if(r==null)return d;const la=Math.atan2(b[1]-a[1],b[0]-a[0]);const c=Math.abs(Math.sin(la+r));return c>0.7?d*3+1e-9:d}
 /* ---------- 보·벽·슬래브 겹침 정리, 기둥 찾기 ---------- */
@@ -903,7 +903,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   if(coreSlab&&segs&&S.set.stairs!==false){const sp=coreSlab.pts;const stc=S.lib.find(l=>l.type==='계단'&&H_.some(h=>h.l.code===l.code))||S.lib.find(l=>l.type==='계단'&&/^SS1$/i.test(codeKey(l.code)))||S.lib.find(l=>l.type==='계단');
     if(stc)for(const st of stairsFind(segsAll||segs,sp,mmpx)){add({t:'계단',pts:st.poly,code:stc.code,h:0,unk:H_.some(h=>h.l.code===stc.code)?0:1,why:`계단 표시(대각선 ${st.n}개)를 둘러싼 영역 ${fmt(st.area)}㎡ · 챌면 ${S.set.stairR||170} · 디딤면 ${S.set.stairG||280} 기준${H_.some(h=>h.l.code===stc.code)?'':' · 계단 부호가 없어 '+codeKey(stc.code)+'로 계산 — 확인 필요'}`});stN++;stA+=st.area}}
   for(const sl of made.filter(x=>x.t==='슬래브')){if(sl.core||!coreSplit){let wa=0;for(const x of S.shapes)if(x.sheetId===sh.id&&x.t==='벽체'&&!x.su){const l=libOf(x.code);const T=(+((l&&(l.T||l.B))||0))/1000;for(let i=1;i<x.pts.length;i++){const c=clipPoly([x.pts[i-1],x.pts[i]],sl.pts);if(c)wa+=Math.hypot(c[1][0]-c[0][0],c[1][1]-c[0][1])*mmpx/1000*T}}
-      const op=segs?openings(segs,sl.pts,mmpx):[];const oa=op.reduce((a,o)=>a+o,0);const sa=(sl===coreSlab||!coreSplit)?stA:0;sl.ded=Math.round((wa+oa+sa)*100)/100;sl.dedNote=`벽체 ${fmt(wa)}㎡ + X 개구부 ${op.length}곳 ${fmt(oa)}㎡${sa?` + 계단실 ${stN}곳 ${fmt(sa)}㎡`:''}`}}
+      const op=(segsAll||segs)?openings(segsAll||segs,sl.pts,mmpx):[];if(op.polys&&op.polys.length)sl.holes=(sl.holes||[]).concat(op.polys);const oa=op.reduce((a,o)=>a+o,0);const sa=(sl===coreSlab||!coreSplit)?stA:0;sl.ded=Math.round((wa+oa+sa)*100)/100;sl.dedNote=`벽체 ${fmt(wa)}㎡ + X 개구부 ${op.length}곳 ${fmt(oa)}㎡${sa?` + 계단실 ${stN}곳 ${fmt(sa)}㎡`:''}`}}
   // 레벨(SL±) 구역별 슬래브 나누기 + 단차 물량
   let lvN=0,stepN=0,stepL=0;const lvNote=[];
   if(S.set.levels!==false&&zLvl.length){const leg=await levelLegend(sh);const toks=DXFTXT[sh.id]||[];const g=100/mmpx;
