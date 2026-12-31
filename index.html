@@ -140,7 +140,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.13.5';
+const APP_VER='3.14.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -657,9 +657,9 @@ async function zoneSegs(z){const sh=S.sheets.find(x=>x.id===z.sheetId);const F=s
   const clip=(a,b)=>{let t0=0,t1=1;const dx=b[0]-a[0],dy=b[1]-a[1];for(const [pp,q] of [[-dx,a[0]-bx0],[dx,bx1-a[0]],[-dy,a[1]-by0],[dy,by1-a[1]]]){if(pp===0){if(q<0)return null}else{const r=q/pp;if(pp<0){if(r>t1)return null;if(r>t0)t0=r}else{if(r<t0)return null;if(r<t1)t1=r}}}return [[a[0]+t0*dx,a[1]+t0*dy],[a[0]+t1*dx,a[1]+t1*dy]]};
   const mm=(sh.scale||1);const segs=[];const hatch=[];let sym=0,lowSk=0;
   const lvl=[];for(const o of out){
-    if(o.k==='h'&&!o.solid&&/S-HAT|SLHAT/i.test(o.lay||'')){for(const r of o.rings){const q=r.map(T);const xs2=q.map(p=>p[0]),ys2=q.map(p=>p[1]);if(Math.max(...xs2)>=bx0&&Math.min(...xs2)<=bx1&&Math.max(...ys2)>=by0&&Math.min(...ys2)<=by1)lvl.push({q,pat:o.pat||''})}}
+    if(o.k==='h'&&!o.solid&&isLevelHatchL(o.lay||'')){for(const r of o.rings){const q=r.map(T);const xs2=q.map(p=>p[0]),ys2=q.map(p=>p[1]);if(Math.max(...xs2)>=bx0&&Math.min(...xs2)<=bx1&&Math.max(...ys2)>=by0&&Math.min(...ys2)<=by1)lvl.push({q,pat:o.pat||''})}}
     if(o.k==='h'&&o.solid){for(const r of o.rings){const q=r.map(T);if(q.some(p=>p[0]>=bx0&&p[0]<=bx1&&p[1]>=by0&&p[1]<=by1)||inPoly([(bx0+bx1)/2,(by0+by1)/2],q))hatch.push(q)}continue}
-    if(o.k!=='l')continue;if(o.lay&&S.set.skipLower!==false&&(/하부골조|하부|LOWER|BELOW\b/i.test(o.lay)||(o.hat&&/S-HAT|SLHAT|HATCH|PATT/i.test(o.lay)))){lowSk++;continue}const pp=o.p.map(T);
+    if(o.k!=='l')continue;if(o.lay&&S.set.skipLower!==false&&(isIgnoreL(o.lay)||(o.hat&&(isLevelHatchL(o.lay)||/HATCH|PATT/i.test(o.lay))))){lowSk++;continue}const pp=o.p.map(T);
     // 작은 닫힌 도형(부호 원·타원·삼각형·단면표시)은 벽 선이 아님
     if(pp.length>=4){const f=pp[0],l=pp[pp.length-1];if(Math.hypot(f[0]-l[0],f[1]-l[1])*mm<5){const xs=pp.map(p=>p[0]),ys=pp.map(p=>p[1]);const w=(Math.max(...xs)-Math.min(...xs))*mm,h=(Math.max(...ys)-Math.min(...ys))*mm;const mx=Math.max(w,h),mn=Math.min(w,h);
       const nv=pp.length-1;let per=0;for(let i=1;i<pp.length;i++)per+=Math.hypot(pp[i][0]-pp[i-1][0],pp[i][1]-pp[i-1][1])*mm;if(mx<=2500&&mn>150&&(nv===3||(nv>=8&&per/nv<mx/3))){sym++;continue}}}
@@ -724,7 +724,7 @@ async function siteFile(){try{const r=await fetch('db/site.enc.json',{cache:'no-
 async function openSite(pw,F){F=F||await siteFile();if(!F)throw new Error('nofile');const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(F.salt),iterations:200000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(F.iv)},key,b64(F.ct));return JSON.parse(new TextDecoder().decode(pt))}
-async function applySite(d,quiet){const L=d.lib;if(d.alias){S.alias=S.alias||{};for(const [k,v] of Object.entries(d.alias))if(S.alias[k]==null)S.alias[k]=v}if(d.form)S.form={...d.form,...(S.form||{})};const keep=S.lib.filter(l=>!L.some(x=>codeKey(x.code)===codeKey(l.code)));const n=keep.length;S.lib=[...L,...keep];S.siteVer=d.ver;
+async function applySite(d,quiet){const L=d.lib;if(d.alias){S.alias=S.alias||{};for(const [k,v] of Object.entries(d.alias))if(S.alias[k]==null)S.alias[k]=v}if(d.form)S.form={...d.form,...(S.form||{})};if(d.rules){S.rules=d.rules;for(const k in RXC)delete RXC[k];for(const k in LEGC)delete LEGC[k];if(d.rules.wallOpening&&d.rules.wallOpening.heightMm&&!S.set.openH)S.set.openH=+d.rules.wallOpening.heightMm}const keep=S.lib.filter(l=>!L.some(x=>codeKey(x.code)===codeKey(l.code)));const n=keep.length;S.lib=[...L,...keep];S.siteVer=d.ver;
   await idbPut('projdb',d.db);DBP=d.db;DBCUR=null;save();try{renderLib();renderOpts()}catch(e){}renderAll();
   if(quiet){toast(`현장 자료를 새 버전으로 바꿨어요 (일람표 ${L.length}개 · 분석 DB 갱신)`);return}
   modal('현장 자료를 넣었어요',`<p>CJ가양 1BL 최신 일람표 <b>${L.length}개</b>와 평면도 미리 분석 DB(도면 ${Object.keys(d.db).filter(k=>/^S\d/.test(k)).length}장)를 넣었어요.</p>${n?`<p class="note">직접 추가했던 부호 ${n}개는 남겨뒀어요.</p>`:''}<p class="note">휴대폰 안에 저장돼서 다음부터는 비밀번호를 다시 넣지 않아도 돼요. 이미 그린 영역은 지우고 [자동]으로 다시 찍어 주세요.</p>`,null)}
@@ -809,12 +809,12 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   // 수벽: 같은 벽 줄에서 문·개구부로 끊긴 곳(0.6~3m) 위의 벽 — 개구부 높이 2200 기준
   // 벽 길이 = 중심선 사이 거리: 벽 끝을 직각으로 만나는 벽의 중심선까지 늘림
   // 해당 층 일람표만 쓰기: 이 층에 없는 부호는 바로 옆 층 값(확인 필요)만 허용, 먼 층 값은 빼고 '일람표에 없는 부호'로
-  let flW=0,flD=0;const flDrop=new Set();{const r=sheetFloor(sh);if(r!=null&&S.set.floorStrict!==false){for(const x of [...made]){if(!x.code||x.bOv||x.t==='단차'||x.t==='H빔공극')continue;const k=codeKey(x.code);if(!S.lib.some(l=>codeKey(l.code)===k))continue;const fp=floorPick(x.code,r);
+  let flW=0,flD=0;const flDrop=new Set();{const r=sheetFloor(sh);if(r!=null&&S.set.floorStrict!==false){for(const x of [...made]){if(!x.code||x.bOv||x.t==='단차'||x.t==='H빔공극')continue;const k=codeKey(x.code);if(!S.lib.some(l=>codeKey(l.code)===k))continue;const fp=floorPick(x.code,(x.t==='벽체'||x.t==='기둥')?shiftFloor(r,wallFloorShift()):r);
       if(fp&&!fp.near){x.code=fp.code;continue}if(fp&&fp.near){x.code=fp.code;if(!x.unk){x.unk=1;x.why=(x.why||'')+` · 이 층 일람표에 ${k}가 없어 바로 옆 층 값(${fp.code}) 사용 — 확인 필요`}flW++;continue}
       S.shapes=S.shapes.filter(y=>y!==x);made.splice(made.indexOf(x),1);const key=`${k} · ${floorLabel(sh)} 일람표에 없음`;S.qUnk=S.qUnk||{};S.qUnk[key]=(S.qUnk[key]||0)+1;flDrop.add(k);flD++}}}
   const wT0=x=>+((libOf(x.code)||{}).T||(libOf(x.code)||{}).B||(x.t==='보'?400:200));
   // 벽선 따라 늘리기: 벽 양쪽 면 선(구조 벽선)이 계속 이어지는 동안 벽 끝을 늘림 — 끊긴 벽·덜 잡힌 벽 보정
-  let extN=0,extL=0;if(S.set.derived!==false&&S.set.extend!==false&&(segsAll||segs)){const SG=(segsAll||segs).filter(q=>!(q.lay&&/중심선|CENTER|\$CEN|-CEN|OPEN/i.test(q.lay))&&Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])*mmpx>100);const OPN=(segsAll||segs).filter(q=>q.lay&&/OPEN/i.test(q.lay));const stp=100/mmpx,tol=40/mmpx;
+  let extN=0,extL=0;if(S.set.derived!==false&&S.set.extend!==false&&(segsAll||segs)){const SG=(segsAll||segs).filter(q=>!(q.lay&&(isCenterL(q.lay)||isOpenL(q.lay)))&&Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])*mmpx>100);const OPN=(segsAll||segs).filter(q=>q.lay&&isOpenL(q.lay));const stp=100/mmpx,tol=40/mmpx;
     for(const w of made.filter(x=>x.t==='벽체'&&!x.su&&x.pts.length===2)){const T=wT0(w)/mmpx;for(const k of [0,1]){const A=w.pts[1-k],E=w.pts[k];const dx=E[0]-A[0],dy=E[1]-A[1],L=Math.hypot(dx,dy);if(!L)continue;const ux=dx/L,uy=dy/L;
         const cand=SG.filter(q=>{const qx=q[1][0]-q[0][0],qy=q[1][1]-q[0][1],ql=Math.hypot(qx,qy);if(Math.abs(qx/ql*uy-qy/ql*ux)>0.03)return false;const d=Math.abs((q[0][0]-A[0])*-uy+(q[0][1]-A[1])*ux);return Math.abs(d-T/2)<tol});if(cand.length<2)continue;
         const onFace=(p,sg)=>{const f=[p[0]-uy*T/2*sg,p[1]+ux*T/2*sg];return cand.some(q=>{const qx=q[1][0]-q[0][0],qy=q[1][1]-q[0][1],ql2=qx*qx+qy*qy;const t=((f[0]-q[0][0])*qx+(f[1]-q[0][1])*qy)/ql2;if(t<-0.02||t>1.02)return false;return Math.abs((f[0]-q[0][0])*qy-(f[1]-q[0][1])*qx)/Math.sqrt(ql2)<tol})};
@@ -858,12 +858,12 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
         if(!best||!best.d||best.d<600||best.d>3000)continue;const mid=[(E[0]+best.end[0])/2,(E[1]+best.end[1])/2];if(seen.some(m=>Math.hypot(m[0]-mid[0],m[1]-mid[1])*mmpx<300))continue;seen.push(mid);
         // 빈 곳에 벽 면 선 두 줄이 계속 그려져 있으면 문이 아니라 이어진 벽 → 전체 높이로 채움
         const T=Tof(a)/mmpx,SG=segsAll||segs||[];const cov=(sideOff,allL)=>{const ox=-uy*sideOff,oy=ux*sideOff;const p0=[E[0]+ox,E[1]+oy],L=best.d/mmpx;let c=0;const iv=[];
-          for(const SGM of SG){const [q0,q1]=SGM;if(SGM.lay&&(allL?/중심선|CENTER|\$CEN|-CEN|OPEN/i:/^XBASE|중심선|CENTER|CEN\b|\$CEN|-CEN|OPEN/i).test(SGM.lay))continue;const Q=segInfo([q0,q1]);if(Math.abs(Q.ux*uy-Q.uy*ux)>0.03)continue;const dd=Math.abs((q0[0]-p0[0])*-uy+(q0[1]-p0[1])*ux);if(dd>Math.max(0.5,40/mmpx))continue;
+          for(const SGM of SG){const [q0,q1]=SGM;if(SGM.lay&&(isCenterL(SGM.lay)||isOpenL(SGM.lay)||(!allL&&isArchL(SGM.lay))))continue;const Q=segInfo([q0,q1]);if(Math.abs(Q.ux*uy-Q.uy*ux)>0.03)continue;const dd=Math.abs((q0[0]-p0[0])*-uy+(q0[1]-p0[1])*ux);if(dd>Math.max(0.5,40/mmpx))continue;
             let t0=(q0[0]-p0[0])*ux+(q0[1]-p0[1])*uy,t1=(q1[0]-p0[0])*ux+(q1[1]-p0[1])*uy;if(t0>t1)[t0,t1]=[t1,t0];t0=Math.max(0,t0);t1=Math.min(L,t1);if(t1>t0)iv.push([t0,t1])}
           iv.sort((x,y)=>x[0]-y[0]);let e=0;for(const [x0,x1] of iv){if(x1>e){c+=x1-Math.max(x0,e);e=x1}}return c/L};
         const cont=cov(T/2)>0.7&&cov(-T/2)>0.7;
         // 수벽 근거: 틈 안에 X(개구부 표시)가 있거나, 바탕도면 벽선이 틈을 가로질러 이어질 때만 (아무것도 없는 방 안은 수벽 아님)
-        const gm=[(E[0]+best.end[0])/2,(E[1]+best.end[1])/2];const hasX=SG.some(q=>{if(!q.lay||!/OPEN/i.test(q.lay))return false;const qm=[(q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2];const tt=((qm[0]-E[0])*ux+(qm[1]-E[1])*uy)*mmpx;return tt>100&&tt<best.d-100&&segD(qm,E,best.end)*mmpx<Tof(a)/2+100});const arch=cov(T/2,1)>0.5&&cov(-T/2,1)>0.5;
+        const gm=[(E[0]+best.end[0])/2,(E[1]+best.end[1])/2];const hasX=SG.some(q=>{if(!q.lay||!isOpenL(q.lay))return false;const qm=[(q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2];const tt=((qm[0]-E[0])*ux+(qm[1]-E[1])*uy)*mmpx;return tt>100&&tt<best.d-100&&segD(qm,E,best.end)*mmpx<Tof(a)/2+100});const arch=cov(T/2,1)>0.5&&cov(-T/2,1)>0.5;
         if(!cont&&!hasX&&!arch)continue;
         if(made.some(x=>x!==a&&x.t==='벽체'&&x.pts.length>=2&&segD(gm,x.pts[0],x.pts[x.pts.length-1])*mmpx<(wT0(x)+Tof(a))/2-20))continue;
         const hh=+a.h||H;if(cont){add({t:'벽체',pts:[E.slice(),best.end],code:a.code,h:hh,why:`벽 선이 이어져 있는데 빠진 구간(${(best.d/1000).toFixed(2)}m) 채움`});continue}
@@ -934,7 +934,7 @@ async function autoTakeoff(P){const sh=curSheet();if(!sh)return;const toks=DXFTX
   // 지하층 코어 둘레: 철골 보·거더가 벽에 반쪽 묻히는 물량 (보 폭 ½ × 춤 × 벽과 맞물리는 둘레)
   // 지하 코어 2차: 코어 벽에 붙은 보(철골 SG·SB 등)가 반쪽 묻히는 물량 = 보 높이 × 보 폭/2 × 코어 외곽선을 따라 붙은 길이
   let hbL=0,hbN=0;const HB=S.set.halfBeam||{B:500,H:600};const hbUnk=new Set();if(slabAuto&&HB.on!==false&&(sheetFloor(sh)??0)<0&&(!LC||LC.last)&&coreHullOuter){const ring=coreHullOuter;const ccw=polyArea(ring)>0;
-    const SD=S.set.steelDims||{};const dimOf=c=>{const k=codeKey(c);if(SD[k])return {B:SD[k][0],H:SD[k][1],src:'입력'};const l=libOf(c)||S.lib.find(x=>codeKey(x.code)===k);if(l&&+l.B&&+l.H)return {B:+l.B,H:+l.H,src:'일람표'};return {B:HB.B,H:HB.H,src:'기본'}};
+    const SD={...((S.rules||{}).steelBeams||{}),...(S.set.steelDims||{})};const dimOf=c=>{const k=codeKey(c);if(SD[k])return {B:SD[k][0],H:SD[k][1],src:'입력'};const l=libOf(c)||S.lib.find(x=>codeKey(x.code)===k);if(l&&+l.B&&+l.H)return {B:+l.B,H:+l.H,src:'일람표'};return {B:HB.B,H:HB.H,src:'기본'}};
     const toks=(DXFTXT[sh.id]||[]).flatMap(t=>wordsOf(t.s).filter(w=>/^(S[GB]|SRG|TG|G|WG|CG)\d+[A-Z]{0,2}$/.test(w)).map(w=>({w,c:[t.x+t.w/2,t.y+t.h/2],hz:!(t.rot&&Math.abs(Math.sin(t.rot))>0.7)&&t.w>=t.h})));
     for(let i=0;i<ring.length;i++){let a=ring[i],b=ring[(i+1)%ring.length];const cl=clipPoly([a,b],P);if(!cl)continue;[a,b]=cl;const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L*mmpx<500)continue;const ux=dx/L,uy=dy/L;let nx=uy,ny=-ux;if(!ccw){nx=-nx;ny=-ny}
       const ehz=Math.abs(ux)>0.9,evt=Math.abs(uy)>0.9;let best=null;
@@ -1192,12 +1192,21 @@ function fDist(a,b){a=fNorm(a);b=fNorm(b);return ((a<0&&b>0)||(a>0&&b<0))?Math.a
 function floorPick(code,r){const k=codeKey(code);const ls=S.lib.filter(l=>codeKey(l.code)===k);if(!ls.length||r==null)return {code};const here=ls.filter(l=>floorScore(l.code,r)>0);if(here.length)return {code:pickFloor(here,r).code};
   const un=ls.find(l=>!/\(/.test(l.code));if(un)return {code:un.code};let bd=1e9,bl=null;for(const l of ls){const m=l.code.match(/\(([^)]*)\)/);for(const part of m[1].split(','))for(const q of part.split('~')){const f=fRank(q.trim());if(f!=null&&fDist(f,r)<bd){bd=fDist(f,r);bl=l}}}
   return bl&&bd<=1?{code:bl.code,near:true}:null}
+/* ---------- 도면 해석 규칙 (검토 결과, 잠긴 현장 자료에서 받음) ---------- */
+const RXC={};function rxR(k,def){const v=((S.rules||{}).layers||{})[k];const key=k+'|'+v;if(RXC[key])return RXC[key];let r=def;if(v){try{r=new RegExp(v,'i')}catch(e){}}RXC[key]=r;return r}
+const isIgnoreL=l=>!!l&&rxR('ignore',/하부골조|하부|LOWER|BELOW\b/i).test(l);
+const isArchL=l=>!!l&&rxR('archBase',/^XBASE/i).test(l);
+const isCenterL=l=>!!l&&rxR('centerline',/중심선|CENTER|\$CEN|-CEN/i).test(l);
+const isOpenL=l=>!!l&&rxR('opening',/OPEN/i).test(l);
+const isLevelHatchL=l=>!!l&&rxR('levelHatch',/S-HAT|SLHAT/i).test(l);
+function wallFloorShift(){const fc=(S.rules||{}).floorConvention||{};return fc.wallsOnPlanAre==='below'&&fc.scheduleTagMeans==='story_above_floor'&&(fc.confidence==null||fc.confidence>=0.6)?-1:0}
+function shiftFloor(r,d){if(!d||r==null)return r;if(r>=100)return r-1;let v=r+d;if(v===0)v=d<0?-1:1;return v}
 function parseSL(t){const m=String(t).replace(/\s/g,'').match(/^SL([+\-±])?([\d,]+)$/i);if(!m)return null;const v=+m[2].replace(/,/g,'');return m[1]==='-'?-v:v}
 function fmtSL(v){return v===0?'SL±0':(v>0?'SL+':'SL-')+Math.abs(v)}
 const LEGC={};async function levelLegend(sh){if(LEGC[sh.id])return LEGC[sh.id];const F=FILES[sh.fileId];const out=await cadOut(sh.fileId,F);const {x0,y1,k}=CADT[sh.id];const T=p=>[(p[0]-x0)*k,(y1-p[1])*k];
   const sw=[];for(const o of out)if(o.k==='h'&&!o.solid&&/S-HAT|SLHAT/i.test(o.lay||''))for(const r of o.rings){const q=r.map(T);const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);if(w<150&&h<60)sw.push({pat:o.pat,x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)})}
   const m={};for(const t of DXFTXT[sh.id]||[]){const v=parseSL(t.s);if(v==null)continue;const cy=t.y+t.h/2;let best=null;for(const s of sw){if(cy<s.y0-4||cy>s.y1+4)continue;const d=t.x-s.x1;if(d<-5||d>80)continue;if(!best||d<best.d)best={d,s}}if(best&&m[best.s.pat]==null)m[best.s.pat]=v}
-  LEGC[sh.id]=m;return m}
+  const rk=(String(sh.name).match(/S\d{2}-\d{3}/)||[])[0];const ov=((S.rules||{}).levelLegend||{})[rk];if(ov)Object.assign(m,ov);LEGC[sh.id]=m;return m}
 /* 벽·보·기둥으로 실제로 둘러싸인 코어 영역 찾기 (격자 + 틈 메우기) */
 function coreRegions(shapes,P,mmpx,Tm){if(!shapes.length)return null;
   const ws=shapes.filter(x=>x.pts.length>=2);let hs=new Float64Array(90);for(const x of ws)if(x.t!=='기둥')for(let i=0;i+1<x.pts.length;i++){const a=x.pts[i],b=x.pts[i+1];const L=Math.hypot(b[0]-a[0],b[1]-a[1]);let d=Math.round(((Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI)%90+90)%90)%90;hs[d]+=L}
@@ -1402,6 +1411,20 @@ async function exportPlan(o){const sh=curSheet();if(!sh){toast('도면을 먼저
     const blob=xlsxBuild([S1,S2,S3,S4]);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`타설계획서_${floorLabel(sh)}${o.lift?'_'+o.lift:''}_${(o.date||'').replace(/-/g,'')}.xlsx`;document.body.appendChild(a);a.click();a.remove();
     toast(`엑셀을 만들었어요 · ${fmt(tot)} m³`)}catch(e){logErr('plan',e);toast('엑셀을 만들지 못했어요: '+e.message)}finally{busy(null)}}
 
+function openRules(){const r=S.rules;const fc=(r&&r.floorConvention)||{};const L=(r&&r.layers)||{};
+  modal('도면 해석 규칙',r?`<p class="note">여러 AI가 도면을 따로 검토하고, 근거가 가장 확실한 해석을 골라 정한 규칙이에요. 자동 계산이 이 규칙을 따라요. (${esc(r.version||'')})</p>
+   <table><tr><th>항목</th><th>규칙</th></tr>
+   <tr><td>평면도의 벽·기둥</td><td>${fc.wallsOnPlanAre==='below'?'그 층 슬래브 <b>아래층</b> 벽·기둥':fc.wallsOnPlanAre==='same'?'그 층 <b>위로</b> 올라가는 벽·기둥':'미정'}${fc.confidence!=null?` <span class="note">(확신도 ${Math.round(fc.confidence*100)}%)</span>`:''}</td></tr>
+   <tr><td>층별 벽 물량은</td><td>${esc(fc.planForStoryWalls||'-')}</td></tr>
+   <tr><td>일람표 층 표기</td><td>${fc.scheduleTagMeans==='story_above_floor'?'그 층 바닥에서 위로 올라가는 부재':fc.scheduleTagMeans==='story_below_slab'?'그 층 슬래브를 받치는 아래 부재':'미정'}${wallFloorShift()?' <b>→ 벽·기둥은 한 층 아래 일람값 사용</b>':''}</td></tr>
+   <tr><td>안 읽는 레이어</td><td><code>${esc(L.ignore||'기본')}</code></td></tr>
+   <tr><td>건축 바탕도면</td><td><code>${esc(L.archBase||'기본')}</code></td></tr>
+   <tr><td>중심선</td><td><code>${esc(L.centerline||'기본')}</code></td></tr>
+   <tr><td>개구부 표시</td><td><code>${esc(L.opening||'기본')}</code> · 높이 ${(r.wallOpening&&r.wallOpening.heightMm)||2200}mm</td></tr>
+   <tr><td>레벨 해치</td><td><code>${esc(L.levelHatch||'기본')}</code>${r.levelLegend?' · 도면별 범례 '+Object.keys(r.levelLegend).length+'장':''}</td></tr>
+   <tr><td>철골보 크기</td><td>${r.steelBeams&&Object.keys(r.steelBeams).length?Object.entries(r.steelBeams).map(([k,v])=>esc(k)+' '+v.join('×')).join(', '):'도면에 없음 — [보 크기 넣기]로 입력'}</td></tr></table>
+   ${(r.notes||[]).length?`<h3 style="font-size:14px;margin:12px 0 4px">검토 메모</h3><ul style="margin:0;padding-left:18px;font-size:13px">${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+   ${(r.review||[]).length?`<h3 style="font-size:14px;margin:12px 0 4px">검토 과정</h3><ul style="margin:0;padding-left:18px;font-size:13px">${r.review.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}`:'<p>아직 받은 도면 해석 규칙이 없어요. 기본 규칙으로 계산해요.</p>',null)}
 /* ---------- 확인할 것 목록 ---------- */
 function memberLike(w){return /^[A-Z]{1,4}\d+[A-Z]{0,2}\d*$/.test(w)&&TYPES.includes(codeType(w))&&!/^(S[A-Z]+|CS[A-Z]+|HS[A-Z]+|[A-Z]{1,2}S[A-Z]{0,2}[BG][A-Z]?|TRG|A[BG])\d/.test(w)&&!/\d{3,}X$/.test(w)&&!/^B\d+F/.test(w)&&!/^B\d$/.test(w)}
 function qItems(){const Q=[];for(const s of S.shapes){const c=calc(s),sh=sheetOf(s);const nm=sh?(String(sh.name).match(/S\d{2}-\d{3}/)||[floorLabel(sh)])[0]:'';
@@ -1505,7 +1528,7 @@ function liftTable(){const R=liftRows();if(!R)return '';return `<h3 style="margi
   ${R.map(r=>{const tt=TYPES.reduce((a,t)=>a+(r.v[t]||0),0);return `<tr><td>${esc(r.f)}</td><td>${esc(r.lift)}</td>${TYPES.map(t=>`<td class="n">${r.v[t]?fmt(r.v[t]):'-'}</td>`).join('')}<td class="n"><b>${fmt(tt)}</b></td></tr>`}).join('')}</table>`}
 function renderSum(){if(S.set.autoPick!==false&&!S.set.pick380&&S.shapes.some(x=>x.unk)){autoPick();S.set.pick380=1;save();renderAll()}const R=summary();const tot=R.reduce((a,r)=>a+r.vol,0);const bd=$('#sumBd');
   if(!R.length){bd.innerHTML=`<p class="note">아직 그린 물량이 없어요.</p>${S.sheets.length>1?'<button class="btn sm" id="sC0">도면 개정 비교</button> ':''}${S.sheets.length?'<button class="btn sm dan" id="allDoc">불러온 도면 전체 삭제</button>':''}<p class="note">앱 버전 ${APP_VER}</p>`;const c0=$('#sC0');if(c0)c0.onclick=()=>{$('#shSum').classList.remove('on');openCmp()};const ad=$('#allDoc');if(ad)ad.onclick=()=>{$('#shSum').classList.remove('on');$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};return}
-  const nQ=qItems().length;bd.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm ${nQ?'acc':''}" id="sQ">확인할 것 ${nQ}개</button><button class="btn sm" id="sP">단가·내역서</button><button class="btn sm" id="sC">도면 개정 비교</button></div><table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">체적(m³)</th></tr>
+  const nQ=qItems().length;bd.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm ${nQ?'acc':''}" id="sQ">확인할 것 ${nQ}개</button><button class="btn sm" id="sP">단가·내역서</button><button class="btn sm" id="sRu">도면 해석 규칙</button><button class="btn sm" id="sC">도면 개정 비교</button></div><table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">체적(m³)</th></tr>
    ${R.map(r=>r.items.map((x,i)=>`<tr><td>${i?'':`<span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}`}</td><td>${esc(x.code)} <span class="note">${dimStr(x.l)}</span>${x.warn?` <span style="color:#b45309" title="치수·높이·축척 확인">⚠${x.warn}</span>`:''}</td><td class="n">${r.t==='기둥'?x.n+'개':fmt(x.q)+((r.t==='슬래브'||r.t==='계단')?'㎡':'m')}</td><td class="n">${fmt(x.vol,3)}</td></tr>`).join('')+`<tr class="sub"><td colspan="3">${r.t} 소계</td><td class="n">${fmt(r.vol,3)}</td></tr>`).join('')}
    <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
    ${boqTable()}
@@ -1518,7 +1541,7 @@ function renderSum(){if(S.set.autoPick!==false&&!S.set.pick380&&S.shapes.some(x=
    <button class="btn sm" id="sum3d" style="margin-top:10px">🧊 지금 도면 물량 3D로 보기</button><br>
    <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button> <button class="btn sm dan" id="allDoc" style="margin-top:6px">불러온 도면 전체 삭제</button><p class="note">앱 버전 ${APP_VER}</p>`;
   $('#allDoc').onclick=()=>{$('#shSum').classList.remove('on');if(!S.sheets.length){toast('불러온 도면이 없어요');return}$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};
-  $('#sQ').onclick=openQ;if($('#sQ2'))$('#sQ2').onclick=openQ;if($('#sQ3'))$('#sQ3').onclick=e=>{e.preventDefault();openQ()};if($('#apOff'))$('#apOff').onclick=e=>{e.preventDefault();S.set.autoPick=S.set.autoPick===false?true:false;if(S.set.autoPick)autoPick();save();renderAll();renderSum()};$('#sP').onclick=priceSetup;$('#sC').onclick=()=>{$('#shSum').classList.remove('on');openCmp()};
+  $('#sQ').onclick=openQ;if($('#sRu'))$('#sRu').onclick=openRules;if($('#sQ2'))$('#sQ2').onclick=openQ;if($('#sQ3'))$('#sQ3').onclick=e=>{e.preventDefault();openQ()};if($('#apOff'))$('#apOff').onclick=e=>{e.preventDefault();S.set.autoPick=S.set.autoPick===false?true:false;if(S.set.autoPick)autoPick();save();renderAll();renderSum()};$('#sP').onclick=priceSetup;$('#sC').onclick=()=>{$('#shSum').classList.remove('on');openCmp()};
   $('#sum3d').onclick=()=>{const sh=curSheet();const L=S.shapes.filter(x=>sh&&x.sheetId===sh.id);if(!L.length){toast('지금 도면에 그린 물량이 없어요');return}$('#shSum').classList.remove('on');view3D(L,null,sh.name||'도면')};
   $('#allClr').onclick=()=>modal('전체 지우기',`<p>그린 물량 ${S.shapes.length}개를 모두 지울까요? 도면과 일람표는 남아요.</p>`,()=>{S.shapes=[];save();renderAll();renderSum()},'지우기')}
 $('#bSum').onclick=()=>{finish();renderSum();sheetOpen('#shSum')};
