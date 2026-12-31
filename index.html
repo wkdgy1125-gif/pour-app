@@ -141,7 +141,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.17.0';
+const APP_VER='3.17.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -737,14 +737,14 @@ async function askSite(force){const F=await siteFile();if(!F){if(force)toast('�
 let DBP=null;async function projDB(){if(DBP)return DBP;try{DBP=(await idbGet('projdb'))||{}}catch(e){DBP={}}return DBP}
 async function dbFor(sh){if(S.set.useDB===false||!sh)return null;const k=(String(sh.name).match(/S\d{2}-\d{3}/)||[])[0];if(!k)return null;const d=await projDB();return d[k]||null}
 function mapCode(code){if(libOf(code))return code;const k=codeKey(code);const ls=S.lib.filter(l=>codeKey(l.code)===k);if(!ls.length)return null;const m=String(code).match(/\(([^)]*)\)\s*$/);const r=m?fRank(m[1]):null;return (pickFloor(ls,r)||ls[0]).code}
-async function sheetShift(a,b){const da=await dbFor(a),db=await dbFor(b);if(!da||!db)return null;const W=d=>(d.items||[]).filter(x=>(x.t==='벽체'||x.t==='기둥')&&x.pts&&x.pts.length>=1).map(x=>x.pts);const A=W(da),B=W(db);if(A.length<5||B.length<5)return null;const c=new Map();let best=null,bn=0;
+async function sheetShift(a,b){const key=sh=>(String(sh&&sh.name||'').match(/S\d{2}-\d{3}/)||[])[0];let D=null;try{D=await projDB()}catch(e){}const da=D&&D[key(a)],db=D&&D[key(b)];if(!da||!db){const ca=a.crop,cb=b.crop;if(ca&&cb&&Math.abs((ca[2]-ca[0])-(cb[2]-cb[0]))<0.01*(cb[2]-cb[0])&&Math.abs((ca[3]-ca[1])-(cb[3]-cb[1]))<0.01*(cb[3]-cb[1]))return {dx:cb[0]-ca[0],dy:cb[1]-ca[1],n:0,crop:1};return null}const W=d=>(d.items||[]).filter(x=>(x.t==='벽체'||x.t==='기둥')&&x.pts&&x.pts.length>=1).map(x=>x.pts);const A=W(da),B=W(db);if(A.length<5||B.length<5)return null;const c=new Map();let best=null,bn=0;
   for(const p of A)for(const q of B)for(const pp of p.slice(0,2)){const k=Math.round((q[0][0]-pp[0])/50)+','+Math.round((q[0][1]-pp[1])/50);const n=(c.get(k)||0)+1;c.set(k,n);if(n>bn){bn=n;best=k}}
   if(bn<Math.max(8,0.15*Math.min(A.length,B.length)))return null;const [i,j]=best.split(',').map(Number);return {dx:i*50,dy:j*50,n:bn}}
 const px2m=(id,p)=>{const t=CADT[id];return [p[0]/t.k+t.x0,t.y1-p[1]/t.k]},m2px=(id,m)=>{const t=CADT[id];return [(m[0]-t.x0)*t.k,(t.y1-m[1])*t.k]};
 async function autoLower(P){const sh=curSheet();const r=sheetFloor(sh);if(r==null||r>=100){toast('이 도면은 층을 몰라서 아래층 벽을 찾을 수 없어요');return}
   const lr=shiftFloor(r,-1);const lo=S.sheets.find(x=>x.id!==sh.id&&sheetFloor(x)===lr&&/구조\s*평면|S\d{2}-\d{3}/.test(x.name))||S.sheets.find(x=>x.id!==sh.id&&sheetFloor(x)===lr);
   const loN=lr<0?`지하${-lr}층`:`${lr}층`;if(!lo){toast(`${loN} 구조평면도가 앱에 없어요. ${loN} 도면을 먼저 불러와 주세요`);return}
-  const T=await sheetShift(lo,sh);if(!T){toast(`${loN} 도면과 이 도면의 위치를 맞추지 못했어요 (미리 분석 DB 필요). ${loN} 도면에서 직접 찍어주세요`);return}
+  const T=await sheetShift(lo,sh);if(!T){toast(`${loN} 도면과 이 도면의 위치를 맞추지 못했어요 ${loN} 도면에서 직접 찍어주세요`);return}
   const L=getLifts(sh);const LC=curLift();const H=+S.cur.h['자동']||0;if(!L.length&&!H){toast(`${loN} 벽 높이(층고)를 넣어주세요`);return}
   const curId=sh.id;const P2=P.map(p=>{const m=px2m(curId,p);return m});const svPM=S.cur.pourMode,svLifts=S.lifts&&S.lifts[liftKey(lo)],svSL=S.cur.slabLift;
   S.lifts=S.lifts||{};if(L.length)S.lifts[liftKey(lo)]=L.slice();
@@ -1186,7 +1186,7 @@ function liftSetup(){const sh=curSheet();if(!sh){toast('도면을 먼저 여세�
   const up=()=>{const a=[0,1,2,3].map(i=>+$('#lf'+i).value||0).filter(x=>x>0);$('#lfT').textContent=a.length?`합계 ${a.reduce((x,y)=>x+y,0)}mm`:''};[0,1,2,3].forEach(i=>$('#lf'+i).oninput=up);up()}
 function renderLift(){const t=S.cur.t,el=$('#lift');const sh=curSheet();const L=getLifts(sh);if(t==='이동'){el.style.display='none';return}el.style.display='';
   if(+S.cur.lift>L.length)S.cur.lift=0;
-  el.innerHTML=`<option value="0">${L.length?'차수 없음(전체)':'차수 나누기 없음'}</option>`+L.map((h,i)=>`<option value="${i+1}" ${+S.cur.lift===i+1?'selected':''}>${i+1}차 ${h/1000}m</option>`).join('')+`<option value="set">${L.length?'차수 높이 고치기…':'차수 나누기 설정…'}</option>`+(t==='자동'?`<option disabled>── 타설 범위 ──</option>${[['auto','차수대로 (기본)'],['v','벽·기둥만'],['s','슬래브·보만 — 아래층 윗차수용'],['lo','아래층 벽 + 이 층 슬래브 (지상1층 도면 → 지하1층 벽)']].map(([k,n])=>`<option value="pm:${k}">${(S.cur.pourMode||'auto')===k?'✓ ':''}${n}</option>`).join('')}`:'');
+  el.innerHTML=`<option value="0">${L.length?'차수 없음(전체)':'차수 나누기 없음'}</option>`+L.map((h,i)=>`<option value="${i+1}" ${+S.cur.lift===i+1?'selected':''}>${i+1}차 ${h/1000}m</option>`).join('')+`<option value="set">${L.length?'차수 높이 고치기…':'차수 나누기 설정…'}</option>`+(t==='자동'?`<option disabled>── 타설 범위 ──</option>${[['auto','차수대로 (기본)'],['v','벽·기둥만'],['s','슬래브·보만 — 아래층 윗차수용'],['lo','아래층 벽 + 이 층 슬래브 (예: 지상1층 도면 → 지하1층 벽)']].map(([k,n])=>`<option value="pm:${k}">${(S.cur.pourMode||'auto')===k?'✓ ':''}${n}</option>`).join('')}`:'');
   el.value=String(+S.cur.lift||0);const c=curLift();const hh=t==='벽체'||t==='기둥'||t==='자동';
   if(c&&hh){$('#hgt').value=c.h;S.cur.h[t]=c.h;$('#hgt').readOnly=true;$('#hgt').title='차수 높이로 고정돼요'}else{$('#hgt').readOnly=false;$('#hgt').title=''}}
 $('#lift').onchange=e=>{if(String(e.target.value).startsWith('pm:')){const k=e.target.value.slice(3);S.cur.pourMode=k;if(k==='s'){const v=prompt('이 도면의 슬래브·보를 넣을 아래층 타설 차수 이름 (예: 2차)',S.cur.slabLift||'2차');if(v)S.cur.slabLift=v.trim()}save();renderLift();toast(k==='lo'?'타설 범위: 이 도면에서 찍으면 아래층 벽(층고 구간)을 아래층 도면·일람표로 계산하고, 마지막 차수에는 이 층 슬래브·보를 더해요':k==='v'?'타설 범위: 벽·기둥만 계산해요':k==='s'?`타설 범위: 이 도면의 슬래브·보를 아래층 ${S.cur.slabLift||'2차'} 타설로 계산해요`:'타설 범위: 차수대로 계산해요');return}if(e.target.value==='set'){renderLift();liftSetup();return}S.cur.lift=+e.target.value||0;save();renderLift();const c=curLift();if(c)toast(`${c.i}차 (${c.h/1000}m)로 집계해요${c.last?' · 슬래브·보 포함':' · 슬래브·보는 마지막 차수에서'}`)};
