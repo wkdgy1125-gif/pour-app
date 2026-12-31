@@ -140,7 +140,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.14.0';
+const APP_VER='3.14.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1425,6 +1425,42 @@ function openRules(){const r=S.rules;const fc=(r&&r.floorConvention)||{};const L
    <tr><td>철골보 크기</td><td>${r.steelBeams&&Object.keys(r.steelBeams).length?Object.entries(r.steelBeams).map(([k,v])=>esc(k)+' '+v.join('×')).join(', '):'도면에 없음 — [보 크기 넣기]로 입력'}</td></tr></table>
    ${(r.notes||[]).length?`<h3 style="font-size:14px;margin:12px 0 4px">검토 메모</h3><ul style="margin:0;padding-left:18px;font-size:13px">${r.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
    ${(r.review||[]).length?`<h3 style="font-size:14px;margin:12px 0 4px">검토 과정</h3><ul style="margin:0;padding-left:18px;font-size:13px">${r.review.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}`:'<p>아직 받은 도면 해석 규칙이 없어요. 기본 규칙으로 계산해요.</p>',null)}
+
+/* ---------- AI 교차 검토: 사용자 키로 폰에서 직접 Gemini·무료 AI 호출 (키는 이 폰에만 저장) ---------- */
+const AIK='pourAiKeys';const aiKeys=()=>{try{return JSON.parse(localStorage.getItem(AIK)||'{}')}catch(e){return {}}};
+function aiSetup(then){const k=aiKeys();modal('AI 교차 검토 설정',`<p class="note">키는 <b>이 폰에만</b> 저장되고 앱 서버나 다른 곳으로 보내지지 않아요. 검토할 때 도면 그림과 물량 목록이 각 AI 회사로 보내져요.</p>
+   <div class="field"><label>Gemini API 키 (Google AI Studio에서 발급)</label><input id="ak_g" type="password" autocomplete="off" value="${esc(k.g||'')}" placeholder="AI Studio → API Keys"></div>
+   <div class="field"><label>Gemini 모델</label><input id="ak_gm" value="${esc(k.gm||'gemini-3.5-flash')}"></div>
+   <div class="field"><label>OpenRouter API 키 (무료 모델용)</label><input id="ak_o" type="password" autocomplete="off" value="${esc(k.o||'')}" placeholder="openrouter.ai → Keys"></div>
+   <div class="field"><label>OpenRouter 모델 (무료: openrouter/free 또는 :free 모델, 여러 개는 쉼표)</label><input id="ak_om" value="${esc(k.om||'openrouter/free')}"></div>`,
+   b=>{const n={g:b.querySelector('#ak_g').value.trim(),gm:b.querySelector('#ak_gm').value.trim()||'gemini-3.5-flash',o:b.querySelector('#ak_o').value.trim(),om:b.querySelector('#ak_om').value.trim()||'openrouter/free'};try{localStorage.setItem(AIK,JSON.stringify(n))}catch(e){}toast('저장했어요');if(then)setTimeout(then,200)},'저장')}
+function aiPrompt(list,sh){const rows=list.map(x=>{const c=calc(x);return `${x.su?'수벽':x.t} ${codeKey(x.code||'')}${x.lvl?' '+x.lvl:''} ${x.t==='기둥'?'1개':fmt(c.q)+(KIND[x.t]==='poly'?'㎡':'m')} 높이${x.h||'-'} ${fmt(c.vol)}m³${x.unk?' (확인필요)':''}${x.dedNote?' 공제:'+x.dedNote.slice(0,80):''}`}).slice(0,160).join('\n');
+  const r=S.rules||{};return `너는 한국 건설현장 구조도면(구조평면도) 물량산출 검토자야. 첨부 그림은 '${floorLabel(sh)}' 구조평면도의 한 구역이고, 색 선은 앱이 자동으로 잡은 부재야(주황=벽체, 초록=슬래브, 빨강=기둥, 파랑=보, 분홍=계단).
+앱의 해석 규칙: 평면도의 벽은 ${((r.floorConvention||{}).wallsOnPlanAre)==='below'?'그 층 슬래브 아래층 벽':'(미정)'}, 벽 개구부(X 표시)는 바닥에서 2.2m까지 비우고 위는 수벽, 슬래브는 코어 벽 안쪽 면까지·X 오픈·계단실·기둥 1m×1m 공제, 레벨 해치 구역은 따로, 지하 코어 2차는 H빔 공극(높이×폭/2×길이) 별도.
+앱이 계산한 목록:
+${rows}
+할 일: 그림과 목록을 비교해서 (1) 빠진 부재 (2) 잘못 잡힌/중복 부재 (3) 개구부·수벽 처리 오류 (4) 해석 규칙 자체의 문제를 찾아. 확실한 것만 적어.
+반드시 JSON만 출력: {"issues":[{"type":"missing|extra|duplicate|opening|rule|other","member":"부호 또는 부재","where":"그림 속 위치 설명","detail":"무엇이 문제인지","suggestion":"어떻게 고칠지","confidence":0-1}],"overall":"한두 문장 총평"}`}
+async function aiCallGemini(k,prompt,img){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(k.gm)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k.g},body:JSON.stringify({contents:[{parts:[{text:prompt},...(img?[{inline_data:{mime_type:'image/png',data:img.url.split(',')[1]}}]:[])]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})});
+  const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return ((((j.candidates||[])[0]||{}).content||{}).parts||[]).map(p=>p.text||'').join('')}
+async function aiCallOR(k,model,prompt,img){const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+k.o,'X-Title':'pour-app'},body:JSON.stringify({model,temperature:0.2,messages:[{role:'user',content:[{type:'text',text:prompt},...(img?[{type:'image_url',image_url:{url:img.url}}]:[])]}]})});
+  const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return {text:((j.choices||[])[0]||{}).message?.content||'',model:j.model||model}}
+function aiParse(t){if(!t)return null;const m=String(t).match(/\{[\s\S]*\}/);if(!m)return null;try{return JSON.parse(m[0])}catch(e){return null}}
+async function aiReview(){const sh=curSheet();if(!sh){toast('도면을 먼저 여세요');return}const k=aiKeys();if(!k.g&&!k.o){aiSetup(aiReview);return}
+  const list=S.shapes.filter(x=>x.sheetId===sh.id&&(!S.cur.lift||!x.lift||x.lift===(curLift()||{}).i+'차'));if(!list.length){toast('이 도면에 검토할 물량이 없어요');return}
+  busy('AI들에게 검토 요청 중…');const img=snap2D(list);const prompt=aiPrompt(list,sh);const jobs=[];
+  if(k.g)jobs.push(aiCallGemini(k,prompt,img).then(t=>({who:'Gemini ('+k.gm+')',text:t}),e=>({who:'Gemini ('+k.gm+')',err:e.message})));
+  if(k.o)for(const m of k.om.split(',').map(x=>x.trim()).filter(Boolean))jobs.push(aiCallOR(k,m,prompt,img).then(r=>({who:'무료 AI ('+r.model+')',text:r.text}),e=>({who:'무료 AI ('+m+')',err:e.message})));
+  const res=await Promise.all(jobs);busy(null);for(const r of res)r.j=aiParse(r.text);
+  // 합의: 같은 부재·같은 종류를 2곳 이상이 지적하면 채택 후보
+  const all=[];res.forEach((r,ri)=>((r.j&&r.j.issues)||[]).forEach(it=>all.push({...it,ri,who:r.who})));const key=it=>(it.type||'')+'|'+codeKey(String(it.member||'').split(/[ ,(]/)[0]);const cnt={};for(const it of all){const kk=key(it);(cnt[kk]=cnt[kk]||new Set()).add(it.ri)}
+  const agreed=all.filter(it=>cnt[key(it)].size>=2);const seenK=new Set();const agreedU=agreed.filter(it=>{const kk=key(it);if(seenK.has(kk))return false;seenK.add(kk);return true});
+  S.aiLast={at:new Date().toISOString(),sheet:floorLabel(sh),res:res.map(r=>({who:r.who,err:r.err||null,j:r.j,raw:r.j?null:String(r.text||'').slice(0,800)})),agreed:agreedU};save();
+  modal('AI 교차 검토 결과',`<p class="note">${res.length}개 AI가 같은 그림·목록을 따로 검토했어요. <b>2곳 이상이 같은 부재를 같은 문제로 지적한 것</b>을 채택 후보로 올렸어요.</p>
+   <h3 style="font-size:15px;margin:8px 0 4px">채택 후보 (합의 ${agreedU.length}건)</h3>${agreedU.length?agreedU.map(it=>`<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><b>${esc(it.member||'')}</b> · ${esc(it.type||'')} — ${esc(it.detail||'')}<br><span class="note">고칠 방법: ${esc(it.suggestion||'')}</span></div>`).join(''):'<p class="note">합의된 지적이 없어요.</p>'}
+   ${res.map(r=>`<details style="margin-top:8px"><summary style="cursor:pointer"><b>${esc(r.who)}</b> ${r.err?'— 오류':r.j?`— 지적 ${((r.j.issues)||[]).length}건`:'— 형식 오류'}</summary>${r.err?`<p class="note">${esc(r.err)}</p>`:r.j?`<p class="note">${esc(r.j.overall||'')}</p>${(r.j.issues||[]).map(it=>`<div style="font-size:13px;padding:4px 0;border-bottom:1px solid var(--line)"><b>${esc(it.member||'')}</b> · ${esc(it.type||'')} (${Math.round((+it.confidence||0)*100)}%) — ${esc(it.detail||'')}<br><span class="note">${esc(it.where||'')} · ${esc(it.suggestion||'')}</span></div>`).join('')}`:`<pre style="white-space:pre-wrap;font-size:12px">${esc(String(r.text||'').slice(0,800))}</pre>`}</details>`).join('')}
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="aiCopy">결과 복사 (Claude에게 붙여넣기)</button><button class="btn sm" id="aiSet">키·모델 설정</button></div>`,null);
+  $('#aiCopy').onclick=async()=>{const t=JSON.stringify(S.aiLast,null,1);try{await navigator.clipboard.writeText(t);toast('복사했어요 — Claude 대화에 붙여넣어 주세요')}catch(e){prompt('아래를 복사하세요',t)}};$('#aiSet').onclick=()=>aiSetup()}
 /* ---------- 확인할 것 목록 ---------- */
 function memberLike(w){return /^[A-Z]{1,4}\d+[A-Z]{0,2}\d*$/.test(w)&&TYPES.includes(codeType(w))&&!/^(S[A-Z]+|CS[A-Z]+|HS[A-Z]+|[A-Z]{1,2}S[A-Z]{0,2}[BG][A-Z]?|TRG|A[BG])\d/.test(w)&&!/\d{3,}X$/.test(w)&&!/^B\d+F/.test(w)&&!/^B\d$/.test(w)}
 function qItems(){const Q=[];for(const s of S.shapes){const c=calc(s),sh=sheetOf(s);const nm=sh?(String(sh.name).match(/S\d{2}-\d{3}/)||[floorLabel(sh)])[0]:'';
@@ -1528,7 +1564,7 @@ function liftTable(){const R=liftRows();if(!R)return '';return `<h3 style="margi
   ${R.map(r=>{const tt=TYPES.reduce((a,t)=>a+(r.v[t]||0),0);return `<tr><td>${esc(r.f)}</td><td>${esc(r.lift)}</td>${TYPES.map(t=>`<td class="n">${r.v[t]?fmt(r.v[t]):'-'}</td>`).join('')}<td class="n"><b>${fmt(tt)}</b></td></tr>`}).join('')}</table>`}
 function renderSum(){if(S.set.autoPick!==false&&!S.set.pick380&&S.shapes.some(x=>x.unk)){autoPick();S.set.pick380=1;save();renderAll()}const R=summary();const tot=R.reduce((a,r)=>a+r.vol,0);const bd=$('#sumBd');
   if(!R.length){bd.innerHTML=`<p class="note">아직 그린 물량이 없어요.</p>${S.sheets.length>1?'<button class="btn sm" id="sC0">도면 개정 비교</button> ':''}${S.sheets.length?'<button class="btn sm dan" id="allDoc">불러온 도면 전체 삭제</button>':''}<p class="note">앱 버전 ${APP_VER}</p>`;const c0=$('#sC0');if(c0)c0.onclick=()=>{$('#shSum').classList.remove('on');openCmp()};const ad=$('#allDoc');if(ad)ad.onclick=()=>{$('#shSum').classList.remove('on');$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};return}
-  const nQ=qItems().length;bd.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm ${nQ?'acc':''}" id="sQ">확인할 것 ${nQ}개</button><button class="btn sm" id="sP">단가·내역서</button><button class="btn sm" id="sRu">도면 해석 규칙</button><button class="btn sm" id="sC">도면 개정 비교</button></div><table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">체적(m³)</th></tr>
+  const nQ=qItems().length;bd.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm ${nQ?'acc':''}" id="sQ">확인할 것 ${nQ}개</button><button class="btn sm" id="sP">단가·내역서</button><button class="btn sm" id="sRu">도면 해석 규칙</button><button class="btn sm" id="sAI">AI 교차 검토</button><button class="btn sm" id="sC">도면 개정 비교</button></div><table><tr><th>부재</th><th>부호</th><th class="n">수량</th><th class="n">체적(m³)</th></tr>
    ${R.map(r=>r.items.map((x,i)=>`<tr><td>${i?'':`<span class="dot" style="background:${COLOR[r.t]}"></span>${r.t}`}</td><td>${esc(x.code)} <span class="note">${dimStr(x.l)}</span>${x.warn?` <span style="color:#b45309" title="치수·높이·축척 확인">⚠${x.warn}</span>`:''}</td><td class="n">${r.t==='기둥'?x.n+'개':fmt(x.q)+((r.t==='슬래브'||r.t==='계단')?'㎡':'m')}</td><td class="n">${fmt(x.vol,3)}</td></tr>`).join('')+`<tr class="sub"><td colspan="3">${r.t} 소계</td><td class="n">${fmt(r.vol,3)}</td></tr>`).join('')}
    <tr class="tot"><td colspan="3">합계</td><td class="n">${fmt(tot,3)}</td></tr></table>
    ${boqTable()}
@@ -1541,7 +1577,7 @@ function renderSum(){if(S.set.autoPick!==false&&!S.set.pick380&&S.shapes.some(x=
    <button class="btn sm" id="sum3d" style="margin-top:10px">🧊 지금 도면 물량 3D로 보기</button><br>
    <button class="btn sm dan" id="allClr" style="margin-top:6px">그린 물량 전체 지우기</button> <button class="btn sm dan" id="allDoc" style="margin-top:6px">불러온 도면 전체 삭제</button><p class="note">앱 버전 ${APP_VER}</p>`;
   $('#allDoc').onclick=()=>{$('#shSum').classList.remove('on');if(!S.sheets.length){toast('불러온 도면이 없어요');return}$('#pgN').click();setTimeout(()=>$('#shAll').click(),50)};
-  $('#sQ').onclick=openQ;if($('#sRu'))$('#sRu').onclick=openRules;if($('#sQ2'))$('#sQ2').onclick=openQ;if($('#sQ3'))$('#sQ3').onclick=e=>{e.preventDefault();openQ()};if($('#apOff'))$('#apOff').onclick=e=>{e.preventDefault();S.set.autoPick=S.set.autoPick===false?true:false;if(S.set.autoPick)autoPick();save();renderAll();renderSum()};$('#sP').onclick=priceSetup;$('#sC').onclick=()=>{$('#shSum').classList.remove('on');openCmp()};
+  $('#sQ').onclick=openQ;if($('#sRu'))$('#sRu').onclick=openRules;if($('#sAI'))$('#sAI').onclick=()=>{$('#shSum').classList.remove('on');setTimeout(aiReview,250)};if($('#sQ2'))$('#sQ2').onclick=openQ;if($('#sQ3'))$('#sQ3').onclick=e=>{e.preventDefault();openQ()};if($('#apOff'))$('#apOff').onclick=e=>{e.preventDefault();S.set.autoPick=S.set.autoPick===false?true:false;if(S.set.autoPick)autoPick();save();renderAll();renderSum()};$('#sP').onclick=priceSetup;$('#sC').onclick=()=>{$('#shSum').classList.remove('on');openCmp()};
   $('#sum3d').onclick=()=>{const sh=curSheet();const L=S.shapes.filter(x=>sh&&x.sheetId===sh.id);if(!L.length){toast('지금 도면에 그린 물량이 없어요');return}$('#shSum').classList.remove('on');view3D(L,null,sh.name||'도면')};
   $('#allClr').onclick=()=>modal('전체 지우기',`<p>그린 물량 ${S.shapes.length}개를 모두 지울까요? 도면과 일람표는 남아요.</p>`,()=>{S.shapes=[];save();renderAll();renderSum()},'지우기')}
 $('#bSum').onclick=()=>{finish();renderSum();sheetOpen('#shSum')};
