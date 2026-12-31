@@ -140,7 +140,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.12.4';
+const APP_VER='3.12.5';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1081,7 +1081,7 @@ const liftKey=sh=>{const f=sheetFloor(sh);return f!=null?'F'+f:(sh?sh.id:'')};
 const floorLabel=sh=>{const f=sheetFloor(sh);return f==null?(sh?sh.name:''):f<0?`지하${-f}층`:f>=200?'지붕':f>100?`PH${f-100}`:`${f}층`};
 function getLifts(sh){return (S.lifts&&S.lifts[liftKey(sh)])||[]}
 function curLift(){const sh=curSheet();const L=getLifts(sh);const i=+S.cur.lift||0;return i&&L[i-1]?{i,n:L.length,h:L[i-1],z0:L.slice(0,i-1).reduce((a,b)=>a+b,0),last:i===L.length}:null}
-function liftTag(x){const c=curLift();if(!c)return x;x.lift=c.i+'차';x.z0=c.z0;if(x.t==='벽체'||x.t==='기둥')x.h=c.h;return x}
+function liftTag(x){const c=curLift();if(!c)return x;x.lift=c.i+'차';x.z0=c.z0;if(x.t==='벽체'||x.t==='기둥'){if(x.su){x.h=Math.max(0,Math.min(+x.h||0,c.h-(+x.zb||0)))}else x.h=Math.min(+x.h||c.h,c.h)}return x}
 function liftSetup(){const sh=curSheet();if(!sh){toast('도면을 먼저 여세요');return}const L=getLifts(sh);const v=i=>L[i]||'';
   modal(`${floorLabel(sh)} 차수 나누기`,`<p class="note">한 층을 여러 번에 나눠 칠 때 차수별 높이(mm)를 넣으세요. 예: 층고 7600 → 1차 3600, 2차 4000. 슬래브·보는 마지막 차수에 들어가요.</p>
    ${[0,1,2,3].map(i=>`<div class="field"><label>${i+1}차 높이 (mm)</label><input id="lf${i}" type="number" inputmode="numeric" value="${v(i)}" placeholder="${i<2?(i?'예: 4000':'예: 3600'):'없으면 비워두기'}"></div>`).join('')}
