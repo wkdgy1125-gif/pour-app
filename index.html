@@ -141,7 +141,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.17.2';
+const APP_VER='3.17.3';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -737,6 +737,12 @@ async function askSite(force){const F=await siteFile();if(!F){if(force)toast('�
 let DBP=null;async function projDB(){if(DBP)return DBP;try{DBP=(await idbGet('projdb'))||{}}catch(e){DBP={}}return DBP}
 async function dbFor(sh){if(S.set.useDB===false||!sh)return null;const k=(String(sh.name).match(/S\d{2}-\d{3}/)||[])[0];if(!k)return null;const d=await projDB();return d[k]||null}
 function mapCode(code){if(libOf(code))return code;const k=codeKey(code);const ls=S.lib.filter(l=>codeKey(l.code)===k);if(!ls.length)return null;const m=String(code).match(/\(([^)]*)\)\s*$/);const r=m?fRank(m[1]):null;return (pickFloor(ls,r)||ls[0]).code}
+function cellsToPolys(cells,g){const E=new Map();const add=(a,b)=>{const k=a[0]+','+a[1];(E.get(k)||E.set(k,[]).get(k)).push(b)};const has=(i,j)=>cells.has(i+','+j);
+  for(const c of cells){const [i,j]=c.split(',').map(Number);if(!has(i,j-1))add([i,j],[i+1,j]);if(!has(i+1,j))add([i+1,j],[i+1,j+1]);if(!has(i,j+1))add([i+1,j+1],[i,j+1]);if(!has(i-1,j))add([i,j+1],[i,j])}
+  const loops=[];for(const [k0,l0] of E){while(l0.length){const st=k0.split(',').map(Number);let cur=l0.pop(),prev=st;const L=[st];let guard=0;while(guard++<1e6){const k=cur[0]+','+cur[1];if(k===k0){break}L.push(cur);const nx=E.get(k);if(!nx||!nx.length)break;let bi=0;if(nx.length>1){const dx=cur[0]-prev[0],dy=cur[1]-prev[1];bi=nx.findIndex(n=>(n[0]-cur[0])===-dy&&(n[1]-cur[1])===dx);if(bi<0)bi=0}const n=nx.splice(bi,1)[0];prev=cur;cur=n}
+    const Q=[];for(let i=0;i<L.length;i++){const a=L[(i-1+L.length)%L.length],b=L[i],c=L[(i+1)%L.length];if((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])!==0)Q.push(b)}if(Q.length>=3)loops.push(Q)}}
+  const sa=q=>{let a=0;for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length];a+=p[0]*r[1]-r[0]*p[1]}return a/2};const outs=[],hs=[];for(const q of loops)(sa(q)>0?outs:hs).push(q);
+  const sc=q=>q.map(p=>[p[0]*g,p[1]*g]);const res=outs.map(o=>({outer:sc(o),holes:[],raw:o}));for(const h of hs){const t=[h[0][0]+0.5,h[0][1]+0.5];let best=null,ba=1e18;for(const r of res){const a=Math.abs(sa(r.raw));if(a<ba&&inPoly([h[0][0]+1e-3,h[0][1]+1e-3],r.raw)){best=r;ba=a}}if(best)best.holes.push(sc(h))}return res}
 async function sheetShift(a,b){const key=sh=>(String(sh&&sh.name||'').match(/S\d{2}-\d{3}/)||[])[0];let D=null;try{D=await projDB()}catch(e){}const da=D&&D[key(a)],db=D&&D[key(b)];if(!da||!db){const ca=a.crop,cb=b.crop;if(ca&&cb&&Math.abs((ca[2]-ca[0])-(cb[2]-cb[0]))<0.01*(cb[2]-cb[0])&&Math.abs((ca[3]-ca[1])-(cb[3]-cb[1]))<0.01*(cb[3]-cb[1]))return {dx:cb[0]-ca[0],dy:cb[1]-ca[1],n:0,crop:1};return null}const W=d=>(d.items||[]).filter(x=>(x.t==='벽체'||x.t==='기둥')&&x.pts&&x.pts.length>=1).map(x=>x.pts);const A=W(da),B=W(db);if(A.length<5||B.length<5)return null;const c=new Map();let best=null,bn=0;
   for(const p of A)for(const q of B)for(const pp of p.slice(0,2)){const k=Math.round((q[0][0]-pp[0])/50)+','+Math.round((q[0][1]-pp[1])/50);const n=(c.get(k)||0)+1;c.set(k,n);if(n>bn){bn=n;best=k}}
   if(bn<Math.max(8,0.15*Math.min(A.length,B.length)))return null;const [i,j]=best.split(',').map(Number);return {dx:i*50,dy:j*50,n:bn}}
@@ -761,8 +767,8 @@ async function autoLower(P){const sh=curSheet();const r=sheetFloor(sh);if(r==nul
   await selectSheet(curId);save();renderAll();
   const wv=loShapes.reduce((a,x)=>a+(calc(x).vol||0),0);const head=`<div style="padding:10px;border:2px solid var(--acc);border-radius:10px;margin-bottom:8px"><b>${loN} 벽·기둥 ${loShapes.length}개 · ${fmt(wv)}㎥</b><p class="note" style="margin:4px 0">하부골조 선 대신 ${loN} 구조평면도(${esc(String(lo.name).split(' · ')[0])})의 벽을 같은 자리로 옮겨 왔어요. 두께·부호는 ${loN} 일람표 기준이에요.</p></div>`;
   if(LC&&!LC.last){modal(`자동 계산 결과 — ${loN} 벽 ${LC.i}차`,head+loHTML);return}
-  S.cur.pourMode='s';S.cur.slabLift=LC?`${LC.i}차`:'';autoLower._busy=1;
-  try{await autoTakeoff(P);for(let i=0;i<150&&!($('#modal').classList.contains('on')&&$('#mT').textContent.includes('자동'));i++)await new Promise(z=>setTimeout(z,100))}finally{S.cur.pourMode=svPM;S.cur.slabLift=svSL;autoLower._busy=0}
+  S.cur.pourMode='s';S.cur.slabLift=LC?`${LC.i}차`:'';autoLower._busy=1;const loSet=new Set(loShapes);S.shapes=S.shapes.filter(x=>!loSet.has(x));
+  try{await autoTakeoff(P);for(let i=0;i<150&&!($('#modal').classList.contains('on')&&$('#mT').textContent.includes('자동'));i++)await new Promise(z=>setTimeout(z,100))}finally{S.cur.pourMode=svPM;S.cur.slabLift=svSL;autoLower._busy=0;for(const x of loShapes)if(!S.shapes.includes(x))S.shapes.push(x);save();renderAll()}
   const mb=$('#mB');if(mb)mb.insertAdjacentHTML('afterbegin',head+`<details style="margin-bottom:8px"><summary style="cursor:pointer">${loN} 벽 계산 내용 보기</summary><div style="font-size:.9em">${loHTML.replace(/<button[^>]*>[\s\S]*?<\/button>/g,'').replace(/<input[^>]*>/g,'')}</div></details><p class="note"><b>${floorLabel(sh)} 슬래브·보</b> (아래 목록)</p>`)}
 async function autoTakeoff(P){if(!autoLower._busy&&S.cur.pourMode==='lo'){if(autoLower._map&&autoLower._map.P===P)P=autoLower._map.back;return autoLower(P)}const sh=curSheet();if(!sh)return;const toks=DXFTXT[sh.id];
   if(!toks||!toks.length){toast('이 도면은 글자 정보가 없어 자동으로 못 읽어요 (DWG·DXF 도면만 가능). 벽체·슬래브 버튼으로 직접 그려주세요');return}
@@ -997,11 +1003,12 @@ async function autoTakeoff(P){if(!autoLower._busy&&S.cur.pourMode==='lo'){if(aut
   if(S.set.levels!==false&&zLvl.length){const leg=await levelLegend(sh);const toks=DXFTXT[sh.id]||[];const g=100/mmpx;
     const wallsZ=made.filter(x=>x.t==='벽체'&&!x.su&&x.pts.length===2);const onWall=(q,pad)=>wallsZ.some(w=>segD(q,w.pts[0],w.pts[1])*mmpx<=wallTa(w)/2+pad);const stairsZ=made.filter(x=>x.t==='계단');const colsZ=S.shapes.filter(x=>x.sheetId===sh.id&&x.t==='기둥').map(x=>x.pts[0]);const inCol=q=>S.set.colDed!==false&&colsZ.some(c=>Math.abs(q[0]-c[0])*mmpx<=500&&Math.abs(q[1]-c[1])*mmpx<=500);
     const zones=[];for(const z of zLvl){let v=null;for(const t of toks){const m=parseSL(t.s);if(m!=null&&inPoly([t.x+t.w/2,t.y+t.h/2],z.q)){v=m;break}}const zk=z.pat+'@'+(z.lay||'');if(((S.rules||{}).levelExclude||[]).some(e=>e===zk||(e.startsWith('*@')&&zk.endsWith(e.slice(1)))))continue;if(v==null)v=leg[zk]??leg[z.pat];if(v==null||v===0)continue;const ar=Math.abs(polyArea(z.q)),cx=z.q.reduce((a,p)=>a+p[0],0)/z.q.length,cy=z.q.reduce((a,p)=>a+p[1],0)/z.q.length;if(zones.some(w=>w.v===v&&Math.abs(w.ar-ar)<0.03*ar&&Math.hypot(w.cx-cx,w.cy-cy)*mmpx<300))continue;zones.push({...z,v,ar,cx,cy})}
-    const zUsed=new Map();
+    zones.sort((a,b)=>a.ar-b.ar);const zUsed=new Map();
     for(const sl of made.filter(x=>x.t==='슬래브'&&!x.lvl)){const T=+((libOf(sl.code)||{}).T)||0;const inSl=q=>inPoly(q,sl.pts)&&!(sl.holes||[]).some(h=>inPoly(q,h));
-      for(const z of zones){const xs=z.q.map(p=>p[0]),ys=z.q.map(p=>p[1]);let n=0;for(let y=Math.min(...ys)+g/2;y<Math.max(...ys);y+=g)for(let x=Math.min(...xs)+g/2;x<Math.max(...xs);x+=g){const q=[x,y];if(inPoly(q,z.q)&&inSl(q)&&!onWall(q,0)&&!stairsZ.some(st=>inPoly(q,st.pts))&&!inCol(q)){const ck=zones.indexOf(z)+':'+Math.round(x/g)+','+Math.round(y/g);if(!zUsed.has(ck)){zUsed.set(ck,1);n++}}}
+      for(const z of zones){const xs=z.q.map(p=>p[0]),ys=z.q.map(p=>p[1]);let n=0;const cz=new Set();for(let j=Math.floor(Math.min(...ys)/g);j*g<Math.max(...ys);j++)for(let i=Math.floor(Math.min(...xs)/g);i*g<Math.max(...xs);i++){const x=(i+.5)*g,y=(j+.5)*g;const q=[x,y];if(inPoly(q,z.q)&&inSl(q)&&!onWall(q,0)&&!stairsZ.some(st=>inPoly(q,st.pts))&&!inCol(q)){const ck=i+','+j;if(!zUsed.has(ck)){zUsed.set(ck,1);n++;cz.add(ck)}}}
         const a=n*0.01;if(a<0.5)continue;const lab=fmtSL(z.v);const ra=Math.abs(polyArea(z.q))*mmpx*mmpx/1e6;
-        add({t:'슬래브',pts:z.q.map(p=>[...p]),code:sl.code,lvl:lab,lvN:z.v,core:sl.core||0,h:0,ded:Math.max(0,Math.round((ra-a)*100)/100),dedNote:'구역 안 벽체·계단·슬래브 밖 부분 뺌',why:`레벨 ${lab} 구역 — 구조평면도 해치(${z.pat||'무늬'})${leg[z.pat]!=null?' · 범례로 레벨 확인':' · 구역 안 SL 글자로 레벨 확인'} · 슬래브 ${codeKey(sl.code)} 두께 그대로`});
+        const pcs=cellsToPolys(cz,g);for(const pc of pcs){const pa=Math.abs(polyArea(pc.outer))*mmpx*mmpx/1e6,ha=pc.holes.reduce((s_,h)=>s_+Math.abs(polyArea(h))*mmpx*mmpx/1e6,0);if(pa-ha<0.3)continue;sl.holes=(sl.holes||[]).concat([pc.outer]);
+        add({t:'슬래브',pts:pc.outer,holes:pc.holes,code:sl.code,lvl:lab,lvN:z.v,core:sl.core||0,h:0,ded:Math.max(0,Math.round(ha*100)/100),dedNote:pc.holes.length?`구역 안 벽체·개구부·계단 ${fmt(ha)}㎡ 뺌`:'',why:`레벨 ${lab} 구역 — 구조평면도 해치(${z.pat||'무늬'})${leg[z.pat]!=null?' · 범례로 레벨 확인':' · 구역 안 SL 글자로 레벨 확인'} · 슬래브 ${codeKey(sl.code)} 두께 그대로`});}
         sl.ded=Math.round(((+sl.ded||0)+a)*100)/100;sl.dedNote=(sl.dedNote||'')+` + 레벨 ${lab} 구역 ${fmt(a)}㎡ (따로 계산)`;lvN++;lvNote.push(`${lab} ${fmt(a)}㎡`);
         // 단차: 구역 경계 중 슬래브 안이고 벽이 아닌 부분
         if(S.set.steps!==false&&T){const q=z.q.concat([z.q[0]]);let run=[];const runs=[];for(let i=0;i+1<q.length;i++){const A=q[i],B=q[i+1];const L=Math.hypot(B[0]-A[0],B[1]-A[1]);const m=Math.max(1,Math.ceil(L/g));for(let j=0;j<m;j++){const t2=(j+0.5)/m;const p=[A[0]+(B[0]-A[0])*t2,A[1]+(B[1]-A[1])*t2];const ok=inSl(p)&&!onWall(p,100);if(ok){if(!run.length)run.push([A[0]+(B[0]-A[0])*j/m,A[1]+(B[1]-A[1])*j/m]);run.push([A[0]+(B[0]-A[0])*(j+1)/m,A[1]+(B[1]-A[1])*(j+1)/m])}else if(run.length){runs.push(run);run=[]}}}if(run.length)runs.push(run);
