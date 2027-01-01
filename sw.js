@@ -1,5 +1,5 @@
 // 타설집계 오프라인 캐시
-const VER = 'pour-v71';
+const VER = 'pour-v72';
 const SHELL = ['./', './index.html', './db/site.enc.json', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -46,7 +46,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   // 앱 화면: 네트워크 우선(업데이트 반영), 실패 시 캐시
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(VER).then(c => c.put('./index.html', cp)); return r; })
+    e.respondWith(fetch(req, { cache: 'no-store' }).then(r => { const cp = r.clone(); caches.open(VER).then(c => c.put('./index.html', cp)); return r; })
       .catch(() => caches.match('./index.html')));
     return;
   }

@@ -141,7 +141,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.17.1';
+const APP_VER='3.17.2';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1806,6 +1806,7 @@ $('#bTr').onclick=()=>openTour(!S.shapes.length);$('#bDemo').onclick=()=>openTou
   else{const old=await idbGet('state');if(old&&old.lib&&old.lib.length){S.lib=old.lib.filter(l=>l.code&&/[A-Za-z가-힣]/.test(l.code)).map(l=>({code:l.code,type:typeOf(l.type,l.code),B:+l.B||0,H:+l.H||0,T:+l.T||0,As:+l.As||0})).filter(l=>l.B||l.H||l.T);save()}}
   resize();renderOpts();renderAll();if(S.active&&curSheet())selectSheet(S.active);receiveShared();if(S.siteVer||!(S.siteLater&&Date.now()-S.siteLater<864e5))setTimeout(()=>askSite(false),1200)})();
 window.__S=()=>S;
+(()=>{let shown=0;const chk=async()=>{if(shown||!/^https?:$/.test(location.protocol)||/claude|anthropic/.test(location.host))return;try{const t=await (await fetch('./index.html?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(/APP_VER='([^']+)'/);if(m&&m[1]!==APP_VER){shown=1;const d=document.createElement('div');d.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;background:#1e3a5f;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 4px 16px #0006;font-size:15px;display:flex;gap:12px;align-items:center';d.innerHTML=`새 버전 ${m[1]}이 있어요 (지금 ${APP_VER}) <button style="background:#fff;color:#1e3a5f;border:0;border-radius:8px;padding:6px 12px;font-weight:700">새로 고침</button>`;d.querySelector('button').onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.reload()};document.body.appendChild(d)}}catch(e){}};window.addEventListener('load',()=>setTimeout(chk,3000));document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!/claude|anthropic/.test(location.host))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 if('launchQueue' in window)launchQueue.setConsumer(async p=>{if(!p.files||!p.files.length)return;const fs=[];for(const h of p.files)fs.push(await h.getFile());handleFiles(fs)});
 </script>
