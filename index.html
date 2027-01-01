@@ -141,7 +141,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.18.0';
+const APP_VER='3.18.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1808,7 +1808,7 @@ async function openTour(demo){if(trOpen)return;busy('3D 준비 중…');const ok
 
 /* ================= 전층 골조: 분석 DB(도면 전체)로 모든 층을 레벨에 맞춰 쌓고 타설 순서대로 세움 =================
    규칙: N층 평면도 = N층 바닥(슬래브·보) + 그 위로 서는 N층 벽·기둥. 마지막 차수에는 위층 바닥을 같이 침 */
-const whNames={sun:'아래에서 위로 (순타)',core:'코어 먼저',down:'위아래 동시 (역타)'};
+const whNames={sun:'아래에서 위로 (순타)',core:'코어 먼저',down:'위아래 동시 (역타)',site:'현장 순서 (역타·1BL)'};
 const whOverlap=(a,b)=>{const d=[a.p1[0]-a.p0[0],a.p1[1]-a.p0[1]],L=Math.hypot(...d)||1,u=[d[0]/L,d[1]/L];const e=[b.p1[0]-b.p0[0],b.p1[1]-b.p0[1]],M=Math.hypot(...e)||1;if(Math.abs(u[0]*e[1]-u[1]*e[0])/M>.06)return 0;const off=p=>Math.abs((p[0]-a.p0[0])*-u[1]+(p[1]-a.p0[1])*u[0]),at=p=>(p[0]-a.p0[0])*u[0]+(p[1]-a.p0[1])*u[1];if(Math.max(off(b.p0),off(b.p1))>260)return 0;let s=at(b.p0),t=at(b.p1);if(s>t)[s,t]=[t,s];return Math.max(0,Math.min(L,t)-Math.max(0,s))/Math.min(L,M)};
 /* 바닥 범위: 벽·보·기둥을 1m 격자에 찍고, 한 칸(경간) 안의 틈을 메워 외곽을 구함 → 사각형 묶음 */
 function whFoot(pts){if(pts.length<3)return {r:[],a:0};const C=1000,K=7,x0=trMin(pts.map(p=>p[0]))-C*(K+1),y0=trMin(pts.map(p=>p[1]))-C*(K+1),W=Math.ceil((trMax(pts.map(p=>p[0]))-x0)/C)+K+2,H=Math.ceil((trMax(pts.map(p=>p[1]))-y0)/C)+K+2;if(W*H>4e5)return {r:[],a:0};
@@ -1853,17 +1853,30 @@ function whSteps(fl,Q){const U=new Map(),put=u=>{U.set(u.id,u);return u.id};cons
   const S0=(i,t)=>o.push(put({id:'s'+i,name:`${fl[i].name} 바닥${i===0?' (기초)':''}`,part:[slab(i)],floor:i,t}));
   const V=(i,w,cap)=>{const F=fl[i];if(!vert(F)&&!cap)return;const has=F.it.some(e=>e.t!=='보'&&(w==='all'||(w==='core')===whCore(e)));if(!has&&!cap)return;const ls=vert(F)?F.lf:[F.h];ls.forEach((h,j)=>{const last=j===ls.length-1,p=[{i,w,a:ls.slice(0,j).reduce((x,y)=>x+y,0),b:ls.slice(0,j+1).reduce((x,y)=>x+y,0)}];const c=cap&&last&&i<top;if(c)p.push(slab(i+1));const n=w==='core'?'코어 벽':w==='rest'?'기둥·외벽':'벽·기둥';
       o.push(put({id:`v${i}${w[0]}${j}`,name:`${F.name} ${ls.length>1?j+1+'차 ':''}${n}${c?` + ${fl[i+1].name} 바닥`:''}`,part:p,floor:i,j}))})};
-  if(Q.mode==='down'&&g>0){S0(g);let u=g;for(let d=g-1;d>=0;d--){S0(d);if(u<top){V(u,'all',true);u++}}for(let i=0;i<g;i++)V(i,'all',false);for(;u<top;u++)V(u,'all',true)}
+  const coreOf=F=>{if(F.cr)return F.cr;const p=[];for(const e of F.it)if(whCore(e)){const L=Math.hypot(e.p1[0]-e.p0[0],e.p1[1]-e.p0[1]),n=Math.ceil(L/700);for(let k=0;k<=n;k++)p.push([e.p0[0]+(e.p1[0]-e.p0[0])*(n?k/n:0),e.p0[1]+(e.p1[1]-e.p0[1])*(n?k/n:0)])}const o=whFoot(p);F.cr={r:o.r,a:Math.min(o.a,F.area||o.a)};return F.cr};
+  const SP=(i,w)=>{if(i<0)return;coreOf(fl[i]);o.push(put({id:'s'+i+w[0],name:`${fl[i].name} 바닥 ${w==='core'?'(코어)':'(코어 밖)'}`,part:[{i,slab:1,w}],floor:i}))};
+  const I=f=>fl.findIndex(F=>F.f===f&&!F.pit);
+  if(Q.mode==='site'&&I(1)>0&&I(-1)>=0&&I(3)>0){const f1=I(1),b1=I(-1),b2=I(-2),b3=I(-3),b4=I(-4),b5=I(-5),f2=I(2),f3=I(3);const ok=i=>i>=0;
+    S0(f1);S0(b1);V(b1,'all',false);
+    V(f1,'core',false);SP(f2,'core');V(f2,'core',false);SP(f3,'core');
+    if(ok(b2)){S0(b2);V(b2,'all',false)}
+    V(f1,'rest',false);SP(f2,'rest');V(f2,'rest',false);SP(f3,'rest');
+    if(ok(b3))S0(b3);
+    if(ok(b4)){S0(b4);V(b4,'all',false)}if(ok(b3))V(b3,'all',false);
+    for(let i=f3;i<top;i++)V(i,'all',true);
+    const lo=ok(b5)?b5:ok(b4)?b4:b1;if(ok(b5))S0(b5);
+    if(lo>0){o.push(put({id:'s0',name:`${fl[0].name} 바닥 (기초) — 백호우 작업 높이 약 8m 확보 후`,part:[slab(0)],floor:0}));for(let i=0;i<lo;i++)V(i,'all',i+1<lo);if(lo!==b1)V(lo,'all',false)}}
+  else if(Q.mode==='down'&&g>0){S0(g);let u=g;for(let d=g-1;d>=0;d--){S0(d);if(u<top){V(u,'all',true);u++}}for(let i=0;i<g;i++)V(i,'all',false);for(;u<top;u++)V(u,'all',true)}
   else if(Q.mode==='core'){S0(0);const n=Q.lead;let c=0;for(let i=0;i<top;i++){for(;c<=Math.min(top-1,i+n);c++)V(c,'core',false);V(i,'rest',true)}}
   else{S0(0);for(let i=0;i<top;i++)V(i,'all',true)}
   if(vert(fl[top])&&fl[top].h)V(top,'all',false);
   let ids=o;const sig=Q.mode+Q.lead+'|'+o.join();if(Q.order&&Q.sig===sig&&Q.order.length===o.length&&Q.order.every(x=>U.has(x)))ids=Q.order;else{Q.order=null;Q.sig=sig}
   const st=ids.map(x=>({...U.get(x),warn:''}));
   // 받침 검사(역타의 바닥은 선기둥이 받치는 것으로 봄)
-  const dn=new Set();for(const s of st){for(const p of s.part){if(p.slab){if(Q.mode!=='down'&&p.i>0&&vert(fl[p.i-1])&&!s.part.some(q=>!q.slab&&q.i===p.i-1)&&![...dn].some(k=>k.startsWith(`v${p.i-1}`)))s.warn=`${fl[p.i-1].name} 벽·기둥보다 먼저예요`}
+  const dn=new Set();for(const s of st){for(const p of s.part){if(p.slab){if(Q.mode!=='down'&&Q.mode!=='site'&&p.i>0&&vert(fl[p.i-1])&&!s.part.some(q=>!q.slab&&q.i===p.i-1)&&![...dn].some(k=>k.startsWith(`v${p.i-1}`)))s.warn=`${fl[p.i-1].name} 벽·기둥보다 먼저예요`}
       else if(p.a>0){if(!dn.has(`v${p.i}${p.w[0]}${Math.round(p.a)}`))s.warn=`${fl[p.i].name} ${s.j}차보다 먼저예요`}else if(p.w!=='core'&&!dn.has('s'+p.i))s.warn=`${fl[p.i].name} 바닥보다 먼저예요`}for(const p of s.part)dn.add(p.slab?'s'+p.i:`v${p.i}${p.w[0]}${Math.round(p.b)}`)}
   // 부피
-  for(const s of st){s.v={};s.est=0;for(const p of s.part){const F=fl[p.i],N=fl[p.i+1];const ad=(t,v)=>{s.v[t]=(s.v[t]||0)+v/1e9};if(p.slab){s.est+=F.area*F.T/1000;for(const e of F.it)if(e.t==='보')ad('보',Math.hypot(e.p1[0]-e.p0[0],e.p1[1]-e.p0[1])*e.B*Math.max(0,e.H-F.T))}
+  for(const s of st){s.v={};s.est=0;for(const p of s.part){const F=fl[p.i],N=fl[p.i+1];const ad=(t,v)=>{s.v[t]=(s.v[t]||0)+v/1e9};if(p.slab){const cr=p.w?coreOf(F):null;const inC=e=>cr&&cr.r.some(r=>{const x=(e.p0[0]+e.p1[0])/2,y=(e.p0[1]+e.p1[1])/2;return x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]});s.est+=(p.w==='core'?cr.a:p.w==='rest'?Math.max(0,F.area-cr.a):F.area)*F.T/1000;for(const e of F.it)if(e.t==='보'&&(!p.w||(p.w==='core')===inC(e)))ad('보',Math.hypot(e.p1[0]-e.p0[0],e.p1[1]-e.p0[1])*e.B*Math.max(0,e.H-F.T))}
       else{const tp=Math.min(p.b,F.h-(N?N.T:0));for(const e of F.it)if(e.t!=='보'&&(p.w==='all'||(p.w==='core')===whCore(e)))ad(e.t,(e.t==='기둥'?e.B*e.H:Math.hypot(e.p1[0]-e.p0[0],e.p1[1]-e.p0[1])*e.B)*Math.max(0,tp-p.a))}}s.vol=Object.values(s.v).reduce((a,b)=>a+b,0)}
   return st}
 /* 앱에 열린 CAD 도면에서 슬래브 레벨(T.O.C)과 철골보 선 읽기 */
@@ -1900,8 +1913,8 @@ async function openWhole(demo){if(trOpen)return;busy('전층 골조 만드는 �
   const box=new T3.BoxGeometry(1,1,1);box.translate(0,.5,0);let G=[],cx=0,cy=0,span=10,zb=0,zt=10,grid=null;
   function scene(){for(const g of G){sc.remove(g.m);g.m.material.dispose()}G=[];if(grid)sc.remove(grid);const P=fl.flatMap(F=>F.pts);cx=(trMin(P.map(p=>p[0]))+trMax(P.map(p=>p[0])))/2;cy=(trMin(P.map(p=>p[1]))+trMax(P.map(p=>p[1])))/2;const w=Math.max(trMax(P.map(p=>p[0]))-trMin(P.map(p=>p[0])),trMax(P.map(p=>p[1]))-trMin(P.map(p=>p[1])))/1000;zb=fl[0].z/1000;const e=fl[fl.length-1];zt=(e.z+e.h)/1000;span=Math.max(w,zt-zb,5);grid=new T3.GridHelper(span*2.6,26,0x6b8bb3,0x3a5d86);grid.material.transparent=true;grid.material.opacity=.45;sc.add(grid);
     const q=new T3.Quaternion(),UP=new T3.Vector3(0,1,0),mt=new T3.Matrix4();st.forEach((s,si)=>{const B={};const add=(t,x,y,len,wd,ang,z0,z1)=>{if(z1-z0<1||len<1)return;(B[t]=B[t]||[]).push([x,y,len,wd,ang,z0,z1])};
-      for(const p of s.part){const F=fl[p.i],N=fl[p.i+1];if(p.slab){for(const r of F.rect)add('슬래브',(r[0]+r[2])/2,(r[1]+r[3])/2,r[2]-r[0],r[3]-r[1],0,F.z-F.T,F.z);for(const e of F.it)if(e.t==='보'){const d=[e.p1[0]-e.p0[0],e.p1[1]-e.p0[1]];add('보',(e.p0[0]+e.p1[0])/2,(e.p0[1]+e.p1[1])/2,Math.hypot(...d),e.B,Math.atan2(d[1],d[0]),F.z-e.H,F.z-F.T)}
-          for(const [a,b] of F.steel||[]){const d=[b[0]-a[0],b[1]-a[1]];add('철골보',(a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(...d),250,Math.atan2(d[1],d[0]),F.z-F.T-500,F.z-F.T)}}
+      for(const p of s.part){const F=fl[p.i],N=fl[p.i+1];if(p.slab){const cr=p.w&&F.cr;const inC=e=>cr&&cr.r.some(r=>{const x=(e.p0[0]+e.p1[0])/2,y=(e.p0[1]+e.p1[1])/2;return x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]});for(const r of (p.w==='core'?cr.r:F.rect))add('슬래브',(r[0]+r[2])/2,(r[1]+r[3])/2,r[2]-r[0],r[3]-r[1],0,F.z-F.T,F.z-(p.w==='rest'?8:0));for(const e of F.it)if(e.t==='보'&&(!p.w||(p.w==='core')===inC(e))){const d=[e.p1[0]-e.p0[0],e.p1[1]-e.p0[1]];add('보',(e.p0[0]+e.p1[0])/2,(e.p0[1]+e.p1[1])/2,Math.hypot(...d),e.B,Math.atan2(d[1],d[0]),F.z-e.H,F.z-F.T)}
+          for(const [a,b] of (p.w==='core'?[]:F.steel||[])){const d=[b[0]-a[0],b[1]-a[1]];add('철골보',(a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(...d),250,Math.atan2(d[1],d[0]),F.z-F.T-500,F.z-F.T)}}
         else{const tp=Math.min(p.b,F.h-(N?N.T:0));for(const e of F.it){if(e.t==='보'||!(p.w==='all'||(p.w==='core')===whCore(e)))continue;if(e.t==='기둥')add('기둥',e.p0[0],e.p0[1],e.B,e.H,0,F.z+p.a,F.z+tp);else{const d=[e.p1[0]-e.p0[0],e.p1[1]-e.p0[1]];add('벽체',(e.p0[0]+e.p1[0])/2,(e.p0[1]+e.p1[1])/2,Math.hypot(...d),e.B,Math.atan2(d[1],d[0]),F.z+p.a,F.z+tp)}}}}
       for(const t in B){const L=B[t];const m=new T3.InstancedMesh(box,new T3.MeshLambertMaterial({color:t==='철골보'?0x94a3b8:COLOR[t],transparent:true}),L.length);const z=trMin(L.map(b=>b[5]))/1000;L.forEach((b,i)=>{q.setFromAxisAngle(UP,b[4]);mt.compose(new T3.Vector3((b[0]-cx)/1000,b[5]/1000-z,-(b[1]-cy)/1000),q,new T3.Vector3(b[2]/1000,(b[6]-b[5])/1000,b[3]/1000));m.setMatrixAt(i,mt)});m.frustumCulled=false;m.position.y=z;sc.add(m);G.push({m,si,t,z,base:new T3.Color(t==='철골보'?0x94a3b8:COLOR[t])})}})}
   const SEC=Math.max(.7,Math.min(1.8,50/Math.max(1,st.length)));let k=0,play=false,last=0,yaw=.75,pit=.3,zm=1,tab=0,raf=0,solo=-1;const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,hot=new T3.Color(0xffffff);
