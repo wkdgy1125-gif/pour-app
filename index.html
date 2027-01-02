@@ -141,7 +141,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:10px;padding:
 'use strict';
 
 /* ================= 간편 타설물량 ================= */
-const APP_VER='3.22.0';
+const APP_VER='3.22.1';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=(n,d=2)=>(isFinite(n)?n:0).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -874,9 +874,9 @@ async function autoTakeoff(P){if(!autoLower._busy&&S.cur.pourMode==='lo'){if(aut
   let extN=0,extL=0;if(S.set.derived!==false&&S.set.extend!==false&&(segsAll||segs)){const SG=(segsAll||segs).filter(q=>!(q.lay&&(isCenterL(q.lay)||isOpenL(q.lay)))&&isWallFaceL(q.lay,q.y)&&Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])*mmpx>100);const OPN=(segsAll||segs).filter(q=>q.lay&&isOpenL(q.lay));const stp=100/mmpx,tol=40/mmpx;
     for(const w of made.filter(x=>x.t==='벽체'&&!x.su&&x.pts.length===2)){const T=wT0(w)/mmpx;for(const k of [0,1]){const A=w.pts[1-k],E=w.pts[k];const dx=E[0]-A[0],dy=E[1]-A[1],L=Math.hypot(dx,dy);if(!L)continue;const ux=dx/L,uy=dy/L;
         const cand=SG.filter(q=>{const qx=q[1][0]-q[0][0],qy=q[1][1]-q[0][1],ql=Math.hypot(qx,qy);if(Math.abs(qx/ql*uy-qy/ql*ux)>0.03)return false;const d=Math.abs((q[0][0]-A[0])*-uy+(q[0][1]-A[1])*ux);return Math.abs(d-T/2)<tol});if(cand.length<2)continue;
-        const onFace=(p,sg)=>{const f=[p[0]-uy*T/2*sg,p[1]+ux*T/2*sg];return cand.some(q=>{const qx=q[1][0]-q[0][0],qy=q[1][1]-q[0][1],ql2=qx*qx+qy*qy;const t=((f[0]-q[0][0])*qx+(f[1]-q[0][1])*qy)/ql2;if(t<-0.02||t>1.02)return false;return Math.abs((f[0]-q[0][0])*qy-(f[1]-q[0][1])*qx)/Math.sqrt(ql2)<tol})};
+        const onFace=(p,sg)=>{const f=[p[0]-uy*T/2*sg,p[1]+ux*T/2*sg];return cand.some(q=>{const qx=q[1][0]-q[0][0],qy=q[1][1]-q[0][1],ql2=qx*qx+qy*qy;const t=((f[0]-q[0][0])*qx+(f[1]-q[0][1])*qy)/ql2;const te=30/mmpx/Math.sqrt(ql2);if(t<-te||t>1+te)return false;return Math.abs((f[0]-q[0][0])*qy-(f[1]-q[0][1])*qx)/Math.sqrt(ql2)<tol})};
         let n=0,miss=0,last=0;for(let i=1;i<=200;i++){const p=[E[0]+ux*stp*i,E[1]+uy*stp*i];if(!inPoly(p,P))break;if(made.some(x=>x!==w&&x.t==='벽체'&&!x.su&&x.pts.length===2&&segD(p,x.pts[0],x.pts[1])*mmpx<wT0(x)/2+20&&Math.abs(((x.pts[1][0]-x.pts[0][0])*uy-(x.pts[1][1]-x.pts[0][1])*ux))>0.5*Math.hypot(x.pts[1][0]-x.pts[0][0],x.pts[1][1]-x.pts[0][1]))){if(++miss>8)break;continue}
-          if(onFace(p,1)&&onFace(p,-1)){last=i;miss=0}else if(OPN.some(q=>segD(p,q[0],q[1])*mmpx<wT0(w)*0.6)&&miss<40){miss++}else if(++miss>2)break}
+          const f1=onFace(p,1),f2=onFace(p,-1);if(f1&&f2){last=i;miss=0}else if((f1||f2)&&miss<12){miss++}else if(OPN.some(q=>segD(p,q[0],q[1])*mmpx<wT0(w)*0.6)&&miss<40){miss++}else if(++miss>2)break}
         if(last*100>=300){w.pts[k]=[E[0]+ux*stp*last,E[1]+uy*stp*last];extN++;extL+=last*0.1;if(!/벽선 따라/.test(w.why||''))w.why=(w.why||'')+' · 벽선이 이어진 끝까지 늘림'}}}}
   // 빠진 벽 채우기: 노란 벽선 두 줄(간격 = 영역 안 벽 부호 두께)이 있는데 아무 벽도 없는 곳
   let rescN=0;if(S.set.derived!==false&&S.set.rescue!==false&&segs&&segs.length){const lw=H_.filter(h=>h.l.type==='벽체'&&(+h.l.T||+h.l.B));const thk=[...new Set(lw.map(h=>+h.l.T||+h.l.B))];
